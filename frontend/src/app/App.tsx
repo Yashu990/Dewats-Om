@@ -8,6 +8,7 @@ import { HelpPage, ModuleDetail, ModulesPage, PictureDetail, PicturesPage } from
 import { FlagPage, MePage } from "../features/operator/pages";
 import { CantScanPage, ModuleCardPage, ScanPage, TaskRunPage, TodayPage } from "../features/operator/flow";
 import { PlacardPrintPage, PlacardsIndexPage } from "../features/placards/PrintPage";
+import { MyWorkPage } from "../features/operator/work";
 import { OnboardingPage } from "../features/onboarding/OnboardingPage";
 import { WalkthroughPage } from "../features/onboarding/WalkthroughPage";
 import { DashboardPage } from "../features/staff/dashboards";
@@ -61,6 +62,7 @@ export function App() {
         {operator ? (
           <Route element={<OperatorLayout />}>
             <Route path="/today" element={<TodayPage />} />
+            <Route path="/work" element={<MyWorkPage />} />
             <Route path="/scan" element={<ScanPage />} />
             <Route path="/module/:label" element={<ModuleCardPage />} />
             <Route path="/task/:id" element={<TaskRunPage />} />

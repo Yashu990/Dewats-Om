@@ -10,6 +10,7 @@ import { MODULES, REFERENCE_PICTURES, referenceUrl } from "../../reference/libra
 import { PhotoCapture, QrScanner, type Photo } from "../placards/Camera";
 import { checkScan, placardsFor, PLACARDS } from "../placards/placards";
 import { MOCK_AUTH } from "../auth/session";
+import { sinceDays, workStats } from "./work";
 import "./operator.css";
 
 /**
@@ -26,9 +27,13 @@ const URGENCY = { overdue: { tone: "error" as const, text: "Overdue" }, now: { t
 
 // ── Today ────────────────────────────────────────────────────────
 export function TodayPage() {
-  const { tasks, completions } = useDemo();
+  const demo = useDemo();
+  const { tasks, completions } = demo;
   const open = tasks.filter((o) => !completions[o.id]).sort(byPriority);
   const done = tasks.filter((o) => completions[o.id]);
+  const log = demo.workLog();
+  const week = workStats(sinceDays(log, 7));
+  const returned = sinceDays(log, 30).filter((e) => e.status === "returned").length;
   return (
     <div className="stack">
       <div className="stack-sm">
@@ -36,13 +41,38 @@ export function TodayPage() {
         <h1>Today</h1>
         <span className="small muted">{open.length} to do · {done.length} done</span>
       </div>
-      <Link to="/scan" className="btn btn--primary btn--lg btn--block"><Icon name="shield" />Scan module QR</Link>
-      {open.length === 0 && <EmptyState icon="check" title="All done for today" />}
-      <div className="list">{open.map((o) => <TaskRow key={o.id} o={o} />)}</div>
-      {done.length > 0 && <>
-        <h2>Done</h2>
-        <div className="list">{done.map((o) => <TaskRow key={o.id} o={o} />)}</div>
-      </>}
+      {returned > 0 && (
+        <Banner tone="error">
+          Your supervisor returned {returned === 1 ? "1 task" : `${returned} tasks`} in the last 30 days. <Link to="/work?status=returned&period=30">See why</Link>
+        </Banner>
+      )}
+      <div className="op-today">
+        <div className="op-today__main">
+          <Link to="/scan" className="btn btn--primary btn--lg btn--block op-today__scan"><Icon name="shield" />Scan module QR</Link>
+          <Card className="op-today__desk">
+            <Icon name="phone" size={24} />
+            <span className="small muted">Tasks are done on the phone at the plant: scanning the placard and taking photos need the phone. Here you can see your tasks and your work.</span>
+          </Card>
+          <h2>To do</h2>
+          {open.length === 0 ? <EmptyState icon="check" title="All done for today" /> : <div className="list">{open.map((o) => <TaskRow key={o.id} o={o} />)}</div>}
+        </div>
+        <aside className="op-today__side">
+          <h2>Done today</h2>
+          {done.length === 0 ? <p className="small muted">Nothing done yet today.</p> : <div className="list">{done.map((o) => <TaskRow key={o.id} o={o} />)}</div>}
+          <Card>
+            <div className="stack-sm">
+              <span className="overline">Last 7 days</span>
+              <dl className="kv">
+                <dt>Done</dt><dd>{week.done}</dd>
+                <dt>On time</dt><dd>{week.onTime}%</dd>
+                <dt>Returned</dt><dd>{week.returned}</dd>
+                <dt>Not done</dt><dd>{week.missed}</dd>
+              </dl>
+              <Link to="/work" className="btn btn--secondary btn--md"><Icon name="history" />See all my work</Link>
+            </div>
+          </Card>
+        </aside>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { ALERTS, INBOX, OVERDUE, PROPOSALS, REVIEW, SYSTEMS, daysAgo, type DemoReview } from "./data";
-import { OPERATOR_SYSTEM_ID, OPERATOR_TASKS, anyTask, type Occurrence } from "./operator";
+import { OPERATOR_HISTORY, OPERATOR_SYSTEM_ID, OPERATOR_TASKS, anyTask, type Occurrence, type WorkEntry } from "./operator";
 
 /** What the operator captured for one task (design doc "Completion"). */
 export interface Completion {
@@ -29,11 +29,26 @@ function useDemoState() {
   const [completions, setCompletions] = useState<Record<string, Completion>>({});
   const [lastScan, setLastScan] = useState<{ label: string; at: string } | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
+  /** Supervisor's decision on an operator completion (by occurrence id), shown in the operator's "My work". */
+  const [decisions, setDecisions] = useState<Record<string, { status: "approved" | "returned"; comment?: string }>>({});
   const note = (s: string) => setLog((l) => [s, ...l].slice(0, 5));
 
   return useMemo(() => ({
     review, inbox, alerts, overdue, proposals, log,
     tasks, completions, lastScan, overrides,
+    /** Everything the operator did or missed: today's completions first, then the last 30 days. */
+    workLog(): WorkEntry[] {
+      const todays = tasks.filter((o) => completions[o.id]).map((o): WorkEntry => {
+        const c = completions[o.id]!;
+        const d = decisions[o.id];
+        return {
+          id: o.id, taskCode: o.taskCode, label: o.label, dueDate: o.dueDate, doneAt: c.at, readings: c.readings,
+          photoUrl: c.photos.at(-1)?.dataUrl, status: d?.status ?? (c.sent ? "sent" : "saved"), comment: d?.comment,
+          late: c.at.slice(0, 10) > o.dueDate, override: "override" in c.scan,
+        };
+      });
+      return [...todays.sort((a, b) => (b.doneAt ?? "").localeCompare(a.doneAt ?? "")), ...OPERATOR_HISTORY];
+    },
     /** A valid scan of a module's placard (checked offline against the signed code). */
     recordScan(label: string) { setLastScan({ label, at: new Date().toISOString() }); },
     /** True if the operator may submit tasks on this module now: scanned it, or an approved override today. */
@@ -66,6 +81,7 @@ function useDemoState() {
     },
     decideReview(id: string, decision: "accept" | "return", comment?: string) {
       setReview((r) => r.filter((x) => x.id !== id));
+      if (id.startsWith("r-")) setDecisions((d) => ({ ...d, [id.slice(2)]: { status: decision === "accept" ? "approved" : "returned", comment } }));
       note(decision === "accept" ? "Task accepted" : `Task returned to operator: ${comment}`);
     },
     replyInbox(id: string, text: string, by: string) {
@@ -97,7 +113,7 @@ function useDemoState() {
       setProposals((p) => p.filter((x) => x.id !== id));
       note(approve ? "Catalogue change approved" : "Catalogue change rejected");
     },
-  }), [review, inbox, alerts, overdue, proposals, log, tasks, completions, lastScan, overrides]);
+  }), [review, inbox, alerts, overdue, proposals, log, tasks, completions, lastScan, overrides, decisions]);
 }
 
 type DemoApi = ReturnType<typeof useDemoState>;

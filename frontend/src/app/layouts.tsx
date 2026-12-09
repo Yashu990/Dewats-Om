@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { Badge, Icon, type IconName } from "../ui";
 import { useSession } from "../features/auth/session";
 import { navFor } from "../features/staff/access";
@@ -23,22 +23,54 @@ function OfflineBadge() {
   return useOnline() ? null : <Badge tone="warning"><Icon name="wifiOff" size={14} />{t("common.offline")}</Badge>;
 }
 
-/** Operator: one site, big targets, bottom tabs (design doc: Today, Modules, Task, Flag a problem, Me). */
+/** Pages that use the full width on a computer; task screens stay a narrow, phone-sized column. */
+const OP_WIDE = ["/today", "/work"];
+
+/**
+ * Operator: one site, big targets. Phone: top bar and bottom tabs (design doc: Today, Modules, Task,
+ * Flag a problem, Me). Computer (1024px and up): the same sidebar as staff, so Today and My work use the width.
+ */
 export function OperatorLayout() {
   const { t } = useTranslation();
-  const tabs: { to: string; icon: IconName; label: string }[] = [
-    { to: "/today", icon: "today", label: t("nav.today") },
-    { to: "/modules", icon: "modules", label: t("nav.modules") },
-    { to: "/flag", icon: "flag", label: t("nav.flagShort") },
-    { to: "/me", icon: "me", label: t("nav.me") },
+  const { user, signOut } = useSession();
+  const { pathname } = useLocation();
+  const wide = OP_WIDE.includes(pathname);
+  const tabs: { to: string; icon: IconName; label: string; long: string }[] = [
+    { to: "/today", icon: "today", label: t("nav.today"), long: t("nav.today") },
+    { to: "/work", icon: "history", label: t("nav.myWork"), long: t("nav.myWork") },
+    { to: "/modules", icon: "modules", label: t("nav.modules"), long: t("nav.modules") },
+    { to: "/flag", icon: "flag", label: t("nav.flagShort"), long: t("nav.flag") },
+    { to: "/me", icon: "me", label: t("nav.me"), long: t("nav.me") },
   ];
   return (
     <div className="op">
+      <aside className="staff__side op__side">
+        <div className="staff__brand">
+          <span className="staff__logo">{t("app.name")}</span>
+          <span className="caption">{t("app.tagline")}</span>
+        </div>
+        <nav className="staff__nav" aria-label="Main">
+          {tabs.map((tab) => (
+            <NavLink key={tab.to} to={tab.to} className={({ isActive }) => `staff__item${isActive ? " staff__item--active" : ""}`}>
+              <Icon name={tab.icon} />{tab.long}
+            </NavLink>
+          ))}
+          <NavLink to="/help" className={({ isActive }) => `staff__item${isActive ? " staff__item--active" : ""}`}><Icon name="help" />{t("nav.help")}</NavLink>
+        </nav>
+        <div className="staff__user">
+          <div className="small"><strong>{user?.name}</strong></div>
+          <div className="caption">{user && t(`roles.${user.role}`)}</div>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={signOut}><Icon name="logout" size={16} />{t("nav.signOut")}</button>
+        </div>
+      </aside>
       <header className="op__bar">
         <span className="op__brand">{t("app.name")}</span>
         <OfflineBadge />
       </header>
-      <main className="op__main"><Outlet /></main>
+      <main className={`op__main${wide ? " op__main--wide" : ""}`}>
+        <div className="op__offline"><OfflineBadge /></div>
+        <Outlet />
+      </main>
       <nav className="op__tabs" aria-label="Main">
         {tabs.map((tab) => (
           <NavLink key={tab.to} to={tab.to} className={({ isActive }) => `op__tab${isActive ? " op__tab--active" : ""}`}>

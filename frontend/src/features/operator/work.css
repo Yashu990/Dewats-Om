@@ -1,0 +1,53 @@
+/* My work (operator history). Phone: list, then one task. Computer: list and detail side by side. */
+.work-stats { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.work-stat { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-4); text-align: left; font: inherit; color: var(--color-text); }
+.work-stat__value { font-family: var(--font-display); font-weight: 700; font-size: var(--text-section); letter-spacing: -0.02em; }
+.work-stat__value--warning { color: var(--color-warning); }
+.work-stat__value--error { color: var(--color-error); }
+
+.work-filters { display: flex; flex-direction: column; gap: var(--space-2); }
+.work-filters__module { width: auto; min-height: 32px; padding: var(--space-1) var(--space-3); font-size: var(--text-small); }
+
+.work { display: grid; gap: var(--space-6); grid-template-columns: 1fr; align-items: start; }
+.work__list { display: flex; flex-direction: column; gap: var(--space-6); min-width: 0; }
+.work__day { font-size: var(--text-subhead); display: flex; align-items: baseline; gap: var(--space-2); }
+.work-row {
+  display: grid; grid-template-columns: 64px 1fr auto; gap: var(--space-3); align-items: center; width: 100%;
+  padding: var(--space-3) var(--space-4); text-align: left; font: inherit; color: var(--color-text); cursor: pointer;
+  transition: background 150ms, box-shadow 150ms;
+}
+.work-row:hover { background: var(--color-surface-raised); }
+.work-row__time { font-size: var(--text-small); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.work-row__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.work-row__tags { display: flex; gap: var(--space-1); flex-wrap: wrap; justify-content: flex-end; }
+
+.work-detail__readings { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
+.work-detail__photo { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.work-detail__photo img { width: 100%; max-height: 360px; object-fit: contain; border-radius: var(--radius-md); border: 1px solid var(--color-border); background: var(--color-bg); }
+.work__empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-8); text-align: center; color: var(--color-neutral); }
+
+/* Phone: the detail replaces the list. */
+@media (max-width: 1023px) {
+  .work__detail { display: none; }
+  .work--open .work__detail { display: block; }
+  .work--open .work__list { display: none; }
+  .work-row { grid-template-columns: 56px 1fr; }
+  .work-row__tags { grid-column: 2; justify-content: flex-start; }
+}
+/* Computer: side by side; the detail stays in view while the list scrolls. */
+@media (min-width: 1024px) {
+  .work { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .work__detail { position: sticky; top: var(--space-6); }
+  .work-detail__back { display: none; }
+}
+
+/* Today on a computer: tasks to do beside today's done list and the week. */
+.op-today { display: grid; gap: var(--space-6); grid-template-columns: 1fr; align-items: start; }
+.op-today__main, .op-today__side { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.op-today__desk { display: none; }
+@media (min-width: 1024px) {
+  .op-today { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .op-today__scan { display: none; }
+  .op-today__desk { display: flex; gap: var(--space-3); align-items: center; }
+  .op-today__desk svg { color: var(--color-neutral); flex-shrink: 0; }
+}

@@ -1,7 +1,7 @@
 {
   "app": { "name": "DEWATS O&M", "tagline": "Operation and maintenance monitoring" },
   "nav": {
-    "today": "Today", "modules": "Modules", "flag": "Flag a problem", "flagShort": "Flag", "me": "Me",
+    "today": "Today", "myWork": "My work", "modules": "Modules", "flag": "Flag a problem", "flagShort": "Flag", "me": "Me",
     "dashboard": "Dashboard", "pictures": "Reference pictures", "help": "Help", "signOut": "Sign out"
   },
   "auth": {
