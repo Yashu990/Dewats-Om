@@ -25,6 +25,8 @@ export const CAPABILITIES = [
   "overrides",
   "reports.upload",
   "audit.view",
+  /** Global defaults, WhatsApp templates, languages: the Admin's own responsibility (not in the doc's matrix). */
+  "settings.manage",
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
 
@@ -44,6 +46,7 @@ export const PERMISSIONS: Record<Capability, Partial<Record<Role, Grant>>> = {
     cdd_admin: "full", cdd_engineer: "full", supervisor: "full", block_ulb: "full", district_admin: "full", state_admin: "full",
   },
   "audit.view": { cdd_admin: "full", cdd_engineer: "full", supervisor: "own", state_admin: "full" },
+  "settings.manage": { cdd_admin: "full" },
 };
 
 /** Which systems each role can see. */
@@ -63,7 +66,7 @@ export const VIEW_SCOPE: Record<Role, ViewScope> = {
  * except these capabilities, which the CDD Admin keeps.
  */
 export const CDD_ROLES: readonly Role[] = ["cdd_admin", "cdd_engineer"];
-export const CDD_RETAINED_AFTER_SUPPORT: readonly Capability[] = ["users.manage", "handover.record"];
+export const CDD_RETAINED_AFTER_SUPPORT: readonly Capability[] = ["users.manage", "handover.record", "settings.manage"];
 
 /** Escalation ladder: the working day (0 = due date 18:00) on which each role joins. Additive. */
 export const ESCALATION_TIER: Partial<Record<Role, number>> = {

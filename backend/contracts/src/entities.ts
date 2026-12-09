@@ -74,6 +74,8 @@ export const TaskOccurrence = z.object({
   remindOn: z.iso.date().nullable(),
   parentOccurrenceId: Id.nullable(),
   returnComment: z.string().nullable(),
+  /** Null = any operator assigned to the system; set when a supervisor reassigns the task. */
+  assignedOperatorId: Id.nullable(),
 });
 export type TaskOccurrence = z.infer<typeof TaskOccurrence>;
 

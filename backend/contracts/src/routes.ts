@@ -8,6 +8,10 @@ import { Language, LoadCaptureMethod, ModuleCode, OnboardingPath, Role, Sampling
 import { HandOverRecordV1 } from "./handover.js";
 import type { Capability } from "./permissions.js";
 import { PresignRequest, PresignResponse, PullRequest, PullResponse, PushRequest, PushResponse } from "./sync.js";
+import {
+  InboxItem, InboxItemKind, InboxReply, LibraryEntry, OccurrenceDetail, ReferenceMediaMeta, ReviewQueueItem, SystemOverview,
+  TaskProposal, TemplatePurpose, WhatsAppTemplate,
+} from "./views.js";
 
 /**
  * Route table: the single list of API endpoints. Backend lanes implement these;
@@ -144,6 +148,76 @@ export const routes = {
   },
   escalationQueue: { method: "GET", path: "/dashboard/escalations", lane: "B6", query: PageQuery, response: Page(TaskOccurrence.extend({ ageWorkingDays: z.number().int() })) },
   exportCsv: { method: "GET", path: "/exports/:dataset.csv", lane: "B6", capability: "users.manage", params: z.object({ dataset: z.enum(["systems", "occurrences", "completions", "alerts", "transcripts"]) }), response: z.string() },
+
+  // ── Added: supervisor screens ──────────────────────────────────
+  /** Voice-notes and problem flags for the user's systems, newest first (design doc "Inbox"). */
+  inbox: {
+    method: "GET", path: "/inbox", lane: "B6",
+    query: PageQuery.extend({ systemId: Id.optional(), kind: InboxItemKind.optional(), resolved: z.coerce.boolean().optional() }),
+    response: Page(InboxItem),
+  },
+  /** Reply goes to the operator as an in-app notification and is kept on the item. */
+  replyInbox: {
+    method: "POST", path: "/inbox/:kind/:id/reply", lane: "B6", capability: "tasks.review",
+    params: z.object({ kind: InboxItemKind, id: Id }), body: z.object({ message: z.string().min(1).max(1000) }), response: InboxReply,
+  },
+  resolveInbox: {
+    method: "POST", path: "/inbox/:kind/:id/resolve", lane: "B6", capability: "tasks.review",
+    params: z.object({ kind: InboxItemKind, id: Id }), body: z.object({ resolution: z.string().min(1) }), response: InboxItem,
+  },
+  /** System page: module train inlet → outlet with site photo, next due task and last readings. */
+  systemOverview: { method: "GET", path: "/systems/:id/overview", lane: "B6", params: IdParam, response: SystemOverview },
+  /** Completed tasks waiting for review (status "synced"), oldest first. */
+  reviewQueue: {
+    method: "GET", path: "/review-queue", lane: "B4", capability: "tasks.review",
+    query: PageQuery.extend({ systemId: Id.optional() }), response: Page(ReviewQueueItem),
+  },
+  /** One task with its completion, photos, voice-note, overwritten versions and reference pictures. */
+  occurrenceDetail: { method: "GET", path: "/occurrences/:id", lane: "B4", params: IdParam, response: OccurrenceDetail },
+  /** Give an open task to another operator assigned to the same system (escalation queue). */
+  reassignOccurrence: {
+    method: "POST", path: "/occurrences/:id/reassign", lane: "B4", capability: "overrides", params: IdParam,
+    body: z.object({ operatorId: Id, reason: z.string().min(1) }), response: TaskOccurrence,
+  },
+
+  // ── Added: admin console ───────────────────────────────────────
+  getGlobalConfig: { method: "GET", path: "/config/defaults", lane: "B1", capability: "settings.manage", response: ConfigValues },
+  setGlobalConfig: { method: "PATCH", path: "/config/defaults", lane: "B1", capability: "settings.manage", body: ConfigValues.partial(), response: ConfigValues },
+  listWhatsAppTemplates: { method: "GET", path: "/whatsapp-templates", lane: "B5", capability: "settings.manage", response: z.array(WhatsAppTemplate) },
+  upsertWhatsAppTemplate: {
+    method: "PUT", path: "/whatsapp-templates/:purpose/:language", lane: "B5", capability: "settings.manage",
+    params: z.object({ purpose: TemplatePurpose, language: Language }), body: WhatsAppTemplate.omit({ purpose: true, language: true }), response: WhatsAppTemplate,
+  },
+  /** Send a template to the caller's own phone to check it before the pilot. */
+  testWhatsAppTemplate: {
+    method: "POST", path: "/whatsapp-templates/:purpose/:language/test", lane: "B5", capability: "settings.manage",
+    params: z.object({ purpose: TemplatePurpose, language: Language }), response: z.object({ delivered: z.boolean(), error: z.string().nullable() }),
+  },
+  /** Reference library: list pictures, audio and videos by key. */
+  listLibrary: {
+    method: "GET", path: "/media/library", lane: "B2",
+    query: PageQuery.extend({ key: z.string().optional(), kind: ReferenceMediaMeta.shape.kind.optional(), language: Language.optional() }),
+    response: Page(LibraryEntry),
+  },
+  /** After uploading via presignMedia, file the media in the library (replaces any entry with the same key, kind, language and state). */
+  setReferenceMeta: {
+    method: "PUT", path: "/media/:id/reference", lane: "B2", capability: "catalogue.edit", params: IdParam, body: ReferenceMediaMeta, response: LibraryEntry,
+  },
+  /** Admin edits a task directly (the Engineer uses proposeTask instead). */
+  upsertTask: {
+    method: "PUT", path: "/catalogue/tasks/:code", lane: "B2", capability: "catalogue.edit", params: z.object({ code: z.string() }), body: TaskDefinition, response: TaskDefinition,
+  },
+  setTaskActive: {
+    method: "POST", path: "/catalogue/tasks/:code/active", lane: "B2", capability: "catalogue.edit", params: z.object({ code: z.string() }), body: z.object({ active: z.boolean() }), response: TaskDefinition,
+  },
+  listProposals: {
+    method: "GET", path: "/catalogue/tasks/proposals", lane: "B2", capability: "catalogue.edit",
+    query: PageQuery.extend({ status: z.enum(["pending", "approved", "rejected"]).optional() }), response: Page(TaskProposal),
+  },
+  rejectProposal: {
+    method: "POST", path: "/catalogue/tasks/proposals/:id/reject", lane: "B2", capability: "catalogue.edit", params: IdParam,
+    body: z.object({ reason: z.string().min(1) }), response: TaskProposal,
+  },
 } as const satisfies Record<string, RouteDef>;
 
 export type RouteName = keyof typeof routes;

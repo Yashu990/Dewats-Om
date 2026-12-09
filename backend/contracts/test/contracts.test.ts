@@ -37,7 +37,7 @@ describe("permissions", () => {
     expect(grantFor("catalogue.edit", { role: "cdd_engineer" })).toBe("propose");
     expect(grantFor("audit.view", { role: "supervisor" })).toBe("own");
     expect(grantFor("overrides", { role: "block_ulb" })).toBeNull();
-    expect(Object.keys(PERMISSIONS)).toHaveLength(13);
+    expect(Object.keys(PERMISSIONS)).toHaveLength(14);
   });
 
   it("makes CDD roles view-only after the support period, except users and hand-over", () => {

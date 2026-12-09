@@ -33,7 +33,7 @@ export const occurrenceStatusEnum = app.enum("occurrence_status", [
 ]);
 export const mediaKindEnum = app.enum("media_kind", [
   "reference_howto", "reference_healthy", "reference_guide", "step_audio", "completion_photo", "voice_note",
-  "site_photo", "lab_report", "commissioning_certificate", "service_report",
+  "site_photo", "lab_report", "commissioning_certificate", "service_report", "training_video",
 ]);
 export const photoSlotEnum = app.enum("photo_slot", ["single", "before", "after"]);
 export const symptomEnum = app.enum("symptom", ["overflow", "no_inflow", "bad_odour", "storm_damage", "other"]);
@@ -158,6 +158,7 @@ export const taskProposal = app.table("task_proposal", {
   proposedBy: uuid("proposed_by").notNull().references(() => appUser.id),
   decidedBy: uuid("decided_by").references(() => appUser.id),
   decidedAt: ts("decided_at"),
+  rejectReason: text("reject_reason"),
   createdAt: createdAt(),
 });
 
@@ -285,6 +286,8 @@ export const taskOccurrence = app.table("task_occurrence", {
   closedReason: text("closed_reason"),
   reviewedBy: uuid("reviewed_by").references(() => appUser.id),
   reviewedAt: ts("reviewed_at"),
+  /** Null = any operator on the system; set by reassign. */
+  assignedOperatorId: uuid("assigned_operator_id").references(() => appUser.id),
   /** Highest escalation tier already fired (-1 = none). */
   escalationTier: integer("escalation_tier").notNull().default(-1),
   createdAt: createdAt(),
@@ -335,6 +338,10 @@ export const completion = app.table("completion", {
   mediaPending: boolean("media_pending").notNull().default(false),
   /** Last write wins; the overwritten completion is kept and points to its replacement. */
   supersededBy: uuid("superseded_by"),
+  /** Inbox state for this completion's voice-note. */
+  inboxResolvedAt: ts("inbox_resolved_at"),
+  inboxResolvedBy: uuid("inbox_resolved_by").references(() => appUser.id),
+  inboxResolution: text("inbox_resolution"),
 }, (t) => [index("completion_occurrence_idx").on(t.occurrenceId)]);
 
 export const completionPhoto = app.table("completion_photo", {
@@ -355,7 +362,23 @@ export const problemFlag = app.table("problem_flag", {
   voiceNoteMediaId: uuid("voice_note_media_id"),
   gpsLat: doublePrecision("gps_lat"),
   gpsLng: doublePrecision("gps_lng"),
+  resolvedAt: ts("resolved_at"),
+  resolvedBy: uuid("resolved_by").references(() => appUser.id),
+  resolution: text("resolution"),
 });
+
+export const inboxItemKindEnum = app.enum("inbox_item_kind", ["voice_note", "problem_flag"]);
+
+/** Supervisor replies on a voice-note or problem flag; each also goes to the operator as a notification. */
+export const inboxReply = app.table("inbox_reply", {
+  id: id(),
+  itemKind: inboxItemKindEnum("item_kind").notNull(),
+  /** Completion id (voice_note) or problem flag id. */
+  itemId: uuid("item_id").notNull(),
+  authorId: uuid("author_id").notNull().references(() => appUser.id),
+  message: text("message").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("inbox_reply_item_idx").on(t.itemKind, t.itemId)]);
 
 export const disposalLog = app.table("disposal_log", {
   id: uuid("id").primaryKey(),
@@ -453,6 +476,17 @@ export const notification = app.table("notification", {
   createdAt: createdAt(),
   readAt: ts("read_at"),
 }, (t) => [index("notification_user_idx").on(t.userId, t.createdAt)]);
+
+/** Meta-approved templates per purpose and language (design doc "WhatsApp layer"). Provider credentials stay in env. */
+export const whatsappTemplate = app.table("whatsapp_template", {
+  purpose: text("purpose").notNull(),
+  language: languageEnum("language").notNull(),
+  providerTemplateName: text("provider_template_name").notNull(),
+  params: jsonb("params").$type<string[]>().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  updatedBy: uuid("updated_by").references(() => appUser.id),
+  updatedAt: updatedAt(),
+}, (t) => [primaryKey({ columns: [t.purpose, t.language] })]);
 
 export const pushSubscription = app.table("push_subscription", {
   id: id(),

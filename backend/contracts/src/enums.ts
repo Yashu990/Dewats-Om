@@ -54,7 +54,7 @@ export const ReadingKind = z.enum(["number", "choice", "boolean", "text_location
 
 export const MediaKind = z.enum([
   "reference_howto", "reference_healthy", "reference_guide", "step_audio",
-  "completion_photo", "voice_note", "site_photo", "lab_report", "commissioning_certificate", "service_report",
+  "completion_photo", "voice_note", "site_photo", "lab_report", "commissioning_certificate", "service_report", "training_video",
 ]);
 
 export const PhotoSlot = z.enum(["single", "before", "after"]);
