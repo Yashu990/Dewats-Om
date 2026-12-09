@@ -9,3 +9,4 @@ export * from "./routes.js";
 export * from "./sync.js";
 export * from "./views.js";
 export * from "./pin.js";
+export * from "./playbooks.js";

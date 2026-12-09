@@ -1,21 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { Button, Card, Chip, EmptyState, Icon } from "../../ui";
+import { Button, Card, Chip, Icon } from "../../ui";
 import { LANGUAGES, setLanguage } from "../../i18n";
 import { useSession } from "../auth/session";
-
-/** Flag a problem. The full flow (module → symptom → photo → voice-note) comes with lane F3. */
-export function FlagPage() {
-  const { t } = useTranslation();
-  return (
-    <div className="stack">
-      <h1>{t("operator.flagTitle")}</h1>
-      <EmptyState icon="flag" title={t("operator.flagTitle")}>
-        <p>{t("operator.flagEmpty")}</p>
-      </EmptyState>
-    </div>
-  );
-}
 
 export function MePage() {
   const { t, i18n } = useTranslation();

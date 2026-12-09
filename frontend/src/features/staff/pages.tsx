@@ -200,14 +200,23 @@ export function InboxPage() {
                 <Badge tone={i.kind === "problem_flag" ? "error" : "accent"}>{i.kind === "problem_flag" ? `Problem: ${i.symptom}` : "Voice-note"}</Badge>
                 <span className="caption">{systemById(i.systemId).siteCode} · {i.module} · {i.operator} · {when(i.at)}</span>
               </div>
-              <div className="audio"><Button size="sm" variant="secondary" icon="play">Play</Button><div className="audio__bar" /><span className="caption">0:{i.id === "i2" ? "48" : "22"}</span></div>
+              {i.task && <span className="small">Task: {i.task}{i.seconds ? ` · voice-note ${Math.floor(i.seconds / 60)}:${String(i.seconds % 60).padStart(2, "0")}` : ""}</span>}
+              {i.photoUrl && <img className="inbox__photo" src={i.photoUrl} alt={`Operator photo of ${i.module}`} />}
+              {i.raised && <p className="small">{i.raised.length ? <>Emergency tasks added for today: {i.raised.join("; ")}.</> : "No emergency tasks for this symptom."}</p>}
+              {!i.noVoice && <>
+              {i.audioUrl
+                ? <audio controls src={i.audioUrl} className="voice__player" />
+                : <div className="audio"><Button size="sm" variant="secondary" icon="play">Play</Button><div className="audio__bar" /><span className="caption">0:{i.id === "i2" ? "48" : "22"}</span></div>}
               <div className="transcript">
-                {i.transcript.status === "pending" ? <span className="small muted">Transcript pending: the voice-note has not reached the server yet.</span> : <>
+                {i.transcript.status === "pending" ? <span className="small muted">Transcript pending: it is made automatically once the voice-note reaches the server.</span> : <>
                   {i.transcript.lowConfidence && <Badge tone="warning">Check the audio</Badge>}
                   <span>{i.transcript.original}</span>
-                  {i.transcript.original !== i.transcript.english && <span className="small muted">English: {i.transcript.english}</span>}
+                  {i.transcript.english
+                    ? i.transcript.original !== i.transcript.english && <span className="small muted">English: {i.transcript.english}</span>
+                    : <span className="small muted">English translation: made on the server.</span>}
                 </>}
               </div>
+              </>}
               {i.replies.map((r, n) => <div key={n} className="reply small"><strong>{r.by}</strong> · {when(r.at)}<br />{r.text}</div>)}
               {!i.resolved && (
                 <div className="item__actions">
@@ -250,6 +259,13 @@ export function ReviewPage() {
                 <figure><img src={referenceUrl(r.referenceKey)} alt="Reference picture" /><figcaption className="caption">Reference picture</figcaption></figure>
               </div>
               {r.readings.length > 0 && <p className="small">{r.readings.join(" · ")}</p>}
+              {r.voiceNote && (
+                <div className="stack-sm">
+                  <span className="caption">Voice-note · {r.voiceNote.seconds} s</span>
+                  <audio controls src={r.voiceNote.url} className="voice__player" />
+                  <div className="transcript">{r.voiceNote.transcript ?? <span className="small muted">Transcript pending.</span>}</div>
+                </div>
+              )}
               <div className="item__actions">
                 <Button size="sm" icon="check" onClick={() => demo.decideReview(r.id, "accept")}>Accept</Button>
                 <InlineAction label="Return" placeholder="What should the operator redo?" onSubmit={(c) => demo.decideReview(r.id, "return", c)} />

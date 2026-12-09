@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import * as s from "../src/db/schema.js";
 import { createTestDb } from "../src/db/test-db.js";
 import { MODULE_TYPES, SEED_TASKS } from "@dewats/contracts/seed";
-import { PLAYBOOKS } from "../seed/data/playbooks.js";
+import { PLAYBOOKS } from "@dewats/contracts/seed";
 import { type AnyDb, countRows, seedCatalogue, seedDemo, validateCatalogue } from "../seed/seed.js";
 
 let db: AnyDb;

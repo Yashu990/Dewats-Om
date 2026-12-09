@@ -1,4 +1,4 @@
-import type { EmergencyPlaybook } from "@dewats/contracts";
+import type { EmergencyPlaybook } from "../catalogue.js";
 
 /** Emergency playbooks (design doc "Emergency playbooks"). Every task is due today. */
 export const PLAYBOOKS: EmergencyPlaybook[] = [

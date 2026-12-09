@@ -16,6 +16,8 @@ export interface Occurrence {
   taskCode: string;
   label: string; // module instance, e.g. SET-1
   dueDate: string; // yyyy-mm-dd
+  /** Raised by a problem flag (emergency bundle) rather than the schedule. */
+  origin?: "schedule" | "emergency";
 }
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
@@ -28,6 +30,7 @@ export const OPERATOR_TASKS: Occurrence[] = [
   { id: "o5", taskCode: "UV_CHECK", label: "UV-1", dueDate: day(0) },
   { id: "o6", taskCode: "TANK_LEVEL", label: "TWS-1", dueDate: day(0) },
   { id: "o7", taskCode: "SITE_COVERS", label: "SITE-1", dueDate: day(0) },
+  { id: "o8", taskCode: "UV_CLEAN_SLEEVE", label: "UV-1", dueDate: day(0) }, // before-and-after photos
 ];
 
 /** Includes the system tasks (e.g. "Replace QR placard"), which are raised by the app, never scheduled. */
@@ -46,7 +49,9 @@ export function urgency(o: Occurrence, now = new Date()): Urgency {
 }
 
 const RANK: Record<Urgency, number> = { overdue: 0, now: 1, later: 2 };
-export const byPriority = (a: Occurrence, b: Occurrence) => RANK[urgency(a)] - RANK[urgency(b)] || a.dueDate.localeCompare(b.dueDate);
+/** Emergency tasks (from a problem flag) come right after overdue ones. */
+const rank = (o: Occurrence) => (o.origin === "emergency" && urgency(o) !== "overdue" ? 0.5 : RANK[urgency(o)]);
+export const byPriority = (a: Occurrence, b: Occurrence) => rank(a) - rank(b) || a.dueDate.localeCompare(b.dueDate);
 
 // ── My work (history) ───────────────────────────────────────────
 /** One task the operator did (or missed), as the operator sees it in "My work". */
@@ -59,6 +64,7 @@ export interface WorkEntry {
   readings: string[];
   /** The operator's own photo (today's demo tasks); older demo entries have none stored. */
   photoUrl?: string;
+  voice?: { url: string; seconds: number; transcript?: string };
   status: "saved" | "sent" | "approved" | "returned" | "missed";
   comment?: string;
   late?: boolean;

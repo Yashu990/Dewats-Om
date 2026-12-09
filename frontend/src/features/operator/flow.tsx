@@ -11,6 +11,7 @@ import { PhotoCapture, QrScanner, type Photo } from "../placards/Camera";
 import { checkScan, placardsFor, PLACARDS } from "../placards/placards";
 import { MOCK_AUTH } from "../auth/session";
 import { sinceDays, workStats } from "./work";
+import { VoiceRecorder, type VoiceNote } from "./VoiceNote";
 import "./operator.css";
 
 /**
@@ -89,7 +90,10 @@ function TaskRow({ o }: { o: Occurrence }) {
       <div className="op-row__text">
         <strong>{t?.name.en ?? o.taskCode}</strong>
         <span className="small muted">{o.label} · {moduleName(o.label)}</span>
-        {c ? <Badge tone={c.sent ? "success" : "warning"}>{c.sent ? "Sent" : "Saved on phone"}</Badge> : <Badge tone={u.tone}>{u.text}</Badge>}
+        <span className="row wrap" style={{ gap: "var(--space-1)" }}>
+          {o.origin === "emergency" && <Badge tone="error">Problem flagged</Badge>}
+          {c ? <Badge tone={c.sent ? "success" : "warning"}>{c.sent ? "Sent" : "Saved on phone"}</Badge> : <Badge tone={u.tone}>{u.text}</Badge>}
+        </span>
       </div>
     </Link>
   );
@@ -224,6 +228,8 @@ export function TaskRunPage() {
   const [values, setValues] = useState<Values>({});
   const [photos, setPhotos] = useState<{ label: string; dataUrl: string }[]>([]);
   const [messages, setMessages] = useState<string[]>([]);
+  const [voice, setVoice] = useState<VoiceNote | null>(null);
+  const [retakeBefore, setRetakeBefore] = useState(false);
   if (!occ || !t) return <EmptyState icon="today" title="Task not found" />;
 
   const done = demo.completions[occ.id];
@@ -325,6 +331,7 @@ export function TaskRunPage() {
         at: new Date().toISOString(), readings, photos,
         scan: demo.lastScan?.label === occ.label ? demo.lastScan : { override: true },
         sent: navigator.onLine,
+        voiceNote: voice ?? undefined,
       };
       demo.completeTask(occ, c);
       setMessages(msgs);
@@ -334,6 +341,20 @@ export function TaskRunPage() {
       <div className="stack">
         <Header t={t} occ={occ} />
         {t.readings.map((r) => <ReadingInput key={r.code} r={r} chambers={chambers} value={values[r.code]} onChange={(v) => setValues((s) => ({ ...s, [r.code]: v }))} />)}
+        {beforeAfter && (() => {
+          const before = photos.find((p) => p.label === "before");
+          return (
+            <div className="stack-sm">
+              <h2>Photo before the work</h2>
+              {retakeBefore || !before
+                ? <PhotoCapture label="Take photo before" onPhoto={(p) => { setPhotos((s) => [{ label: "before", dataUrl: p.dataUrl }, ...s.filter((x) => x.label !== "before")]); setRetakeBefore(false); }} />
+                : <>
+                    <img className="op-photo op-photo--small" src={before.dataUrl} alt="Photo before the work" />
+                    <Button variant="ghost" block onClick={() => setRetakeBefore(true)}>Retake before photo</Button>
+                  </>}
+            </div>
+          );
+        })()}
         <h2>{t.evidence.photo === "service_report" ? "Photo of the service report" : t.evidence.photo === "before_after" ? "Photo after the work" : "Photo"}</h2>
         {hasPhoto ? (
           <>
@@ -341,7 +362,15 @@ export function TaskRunPage() {
             <Button variant="ghost" block onClick={() => setPhotos((p) => p.filter((x) => x.label !== photoLabel))}>Retake photo</Button>
           </>
         ) : <PhotoCapture label={`Take ${photoLabel === "photo" ? "photo" : `${photoLabel} photo`}`} onPhoto={(p) => setPhotos((s) => [...s, { label: photoLabel, dataUrl: p.dataUrl }])} />}
-        <Button size="lg" block icon="check" disabled={!readingsDone || !hasPhoto} onClick={submit}>Submit</Button>
+        {t.evidence.voiceNoteAllowed && <>
+          <h2>Voice-note <span className="caption">optional</span></h2>
+          <VoiceRecorder value={voice} onChange={setVoice} />
+        </>}
+        {(() => {
+          const missing = [!readingsDone && "readings", beforeAfter && !photos.some((p) => p.label === "before") && "before photo", !hasPhoto && (photoLabel === "photo" ? "photo" : `${photoLabel} photo`)].filter(Boolean);
+          return missing.length > 0 && <p className="small muted">To submit, add: {missing.join(", ")}.</p>;
+        })()}
+        <Button size="lg" block icon="check" disabled={!readingsDone || !hasPhoto || (beforeAfter && !photos.some((p) => p.label === "before"))} onClick={submit}>Submit</Button>
       </div>
     );
   }

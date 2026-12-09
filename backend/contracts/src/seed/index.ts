@@ -5,3 +5,4 @@
  */
 export { MODULE_TYPES } from "./module-types.js";
 export { SEED_TASKS } from "./catalogue.js";
+export { PLAYBOOKS } from "./playbooks.js";

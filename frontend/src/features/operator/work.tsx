@@ -193,6 +193,13 @@ function WorkDetail({ e, onBack }: { e: WorkEntry; onBack: () => void }) {
             <figcaption className="caption">{e.photoUrl ? "Your photo" : "Reference picture. The demo does not keep photos from earlier days."}</figcaption>
           </figure>
         )}
+        {e.voice && (
+          <div className="stack-sm">
+            <span className="field__label">Your voice-note · {e.voice.seconds} s</span>
+            <audio controls src={e.voice.url} className="voice__player" />
+            <span className="small">{e.voice.transcript ?? <span className="muted">Transcript is made automatically after it is sent.</span>}</span>
+          </div>
+        )}
         <Link to={`/tasks/${e.taskCode}`} className="small">How this task is done</Link>
       </div>
     </Card>

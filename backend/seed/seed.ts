@@ -4,7 +4,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as s from "../src/db/schema.js";
 import { MODULE_TYPES, SEED_TASKS } from "@dewats/contracts/seed";
 import { DEMO_SYSTEMS, DEMO_USERS, SAMPLE_LGD } from "./data/demo.js";
-import { PLAYBOOKS } from "./data/playbooks.js";
+import { PLAYBOOKS } from "@dewats/contracts/seed";
 
 export type AnyDb = PgDatabase<PgQueryResultHKT, typeof s>;
 

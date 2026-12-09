@@ -173,6 +173,14 @@ export interface DemoInboxItem {
   at: string;
   symptom?: string;
   transcript: { status: "done" | "pending"; original?: string; english?: string; lowConfidence?: boolean };
+  /** Recorded in this session (operator demo flow); older demo items have no audio. */
+  audioUrl?: string;
+  photoUrl?: string;
+  seconds?: number;
+  noVoice?: boolean;
+  /** Tasks the problem flag added to the operator's day. */
+  raised?: string[];
+  task?: string;
   replies: { by: string; text: string; at: string }[];
   resolved: boolean;
 }
@@ -213,6 +221,7 @@ export interface DemoReview {
   photos: ("single" | "before" | "after")[];
   /** Real photos taken in this session (operator demo flow); otherwise placeholders are shown. */
   photoUrls?: string[];
+  voiceNote?: { url: string; seconds: number; transcript: string | null };
   flags: { outsideGeofence?: boolean; timeSkew?: boolean; placardOverride?: boolean; mediaPending?: boolean };
 }
 
