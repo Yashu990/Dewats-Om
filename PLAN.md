@@ -10,8 +10,10 @@ This plan turns the design doc into work that several coding agents can run at t
 | # | Decision | Why | Status |
 |---|----------|-----|--------|
 | D1 | **One React PWA** for every role on web, Android and iOS (installed to home screen). No native app. | User decision. Replaces the design doc's "Flutter / React Native + SQLite" suggestion. | Decided |
-| D2 | **Backend: Node.js 22 + TypeScript** (Fastify), **PostgreSQL 16**, **pg-boss** for timed jobs (runs on Postgres, so no Redis), **S3-compatible object storage** (MinIO locally). | One language across frontend, backend and shared contracts; design doc asks for "REST API with background job workers" + PostgreSQL + object storage. | Assumed — confirm |
-| D3 | **Contract-first**: every API request/response is a zod schema in `packages/contracts`. Frontend agents build against mocks generated from it; backend agents implement it. | This is what lets frontend and backend lanes work in parallel. | Decided by plan |
+| D2 | **Backend: Node.js 22 + TypeScript** (Fastify, Drizzle ORM). **Supabase** provides the database (Postgres, India region ap-south-1), file storage (Supabase Storage with signed URLs) and phone OTP (Supabase Auth). Timed jobs on **pg-boss** in the same Postgres (no Redis). | User decision (Node.js + Supabase). One language across frontend, backend and shared contracts. | Decided |
+| D2a | All tables live in an `app` schema, not `public`, and Supabase's `anon`/`authenticated` roles have no access to it. Clients talk only to our Node API, never to Supabase's REST API directly; the Node API connects with the session pooler (port 5432) and holds the service key. Roles and permissions stay in our own tables, not Supabase RLS. | Design doc: "apps talk only to the app API". One place for the permission matrix. | Decided |
+| D2b | Local tests run on **PGlite** (Postgres in WASM, no install). Development and integration run against a Supabase dev project. | No Docker on the dev machine. | Decided |
+| D3 | **Contract-first**: every API request/response is a zod schema in `backend/contracts`. Frontend agents build against mocks generated from it; backend agents implement it. | This is what lets frontend and backend lanes work in parallel. | Decided by plan |
 | D4 | **Offline store: IndexedDB** (Dexie) + Cache Storage for pictures/audio, managed by a service worker (Workbox via `vite-plugin-pwa`). | PWA equivalent of "SQLite + file cache". | Decided by plan |
 | D5 | **UI follows Ember Studio** (`.claude/DESIGN.md`), with one override for operator screens: every touch target ≥ 48px (use the "large" button size), one decision per screen. | Design doc's low-literacy rules beat the design system where they clash. | Decided by plan |
 | D6 | Languages at launch: English + Kannada. All strings in i18n files from day one. | Design doc NFR. | Decided |
@@ -30,31 +32,31 @@ These are real platform constraints, not bugs to fix later. CDD should accept th
 ## 1. Repository layout and ownership
 
 ```
-/                         (this folder; run `git init` before agents start)
-├─ apps/
-│  ├─ api/                Backend: REST API + job workers
-│  │  ├─ src/modules/<area>/   one folder per backend lane (see §3)
-│  │  ├─ src/jobs/             pg-boss workers (scheduler, escalation, STT, WhatsApp)
-│  │  ├─ src/db/               Drizzle schema + migrations
-│  │  └─ seed/                 taxonomy, catalogue, defaults, LGD loader
-│  └─ web/                Frontend: React PWA (Vite)
-│     ├─ src/ui/               Ember Studio components (lane F1)
-│     ├─ src/offline/          IndexedDB, sync engine, outbox (lane F2)
-│     ├─ src/features/operator/    (lane F3)
-│     ├─ src/features/admin/       (lane F4)
-│     ├─ src/features/supervisor/  + dashboards for higher tiers (lane F5)
-│     ├─ src/i18n/{en,kn}.json
-│     └─ src/mocks/            MSW handlers built from contracts
-├─ packages/
-│  └─ contracts/          zod schemas, enums, API route table, QR payload format
-├─ docker-compose.yml     postgres, minio, (mailhog-style fake for WhatsApp/STT)
+/                         npm workspaces root (git: github.com/Yashu990/Dewats-Om)
+├─ backend/               Node.js API + job workers (@dewats/api)
+│  ├─ src/modules/<area>/      one folder per backend lane (see §4)
+│  ├─ src/jobs/                pg-boss workers (scheduler, escalation, STT, WhatsApp)
+│  ├─ src/db/                  Drizzle schema + SQL migrations (Lead)
+│  ├─ seed/                    taxonomy, catalogue, playbooks, defaults, demo data (Lead)
+│  ├─ test/
+│  └─ contracts/          zod schemas, enums, permissions, API route table, QR format (@dewats/contracts; Lead)
+├─ frontend/              React PWA (Vite), added after the backend
+│  ├─ src/ui/                  Ember Studio components (lane F1)
+│  ├─ src/offline/             IndexedDB, sync engine, outbox (lane F2)
+│  ├─ src/features/operator/   (lane F3)
+│  ├─ src/features/admin/      (lane F4)
+│  ├─ src/features/supervisor/ + dashboards for higher tiers (lane F5)
+│  ├─ src/i18n/{en,kn}.json
+│  └─ src/mocks/               MSW handlers built from contracts
 ├─ PLAN.md                this file
 └─ CLAUDE.md
 ```
 
+**Order (user decision):** backend first (Phase 0, then backend lanes), then frontend design, then frontend lanes. A one-day PWA feasibility spike on real phones (live QR scan, camera, `MediaRecorder` on iOS, 7-day IndexedDB persistence) runs before lane B4 starts, because its result can change the sync design.
+
 **Ownership rules for agents (read before starting any lane):**
 1. Each lane owns only the folders listed for it. Do not edit another lane's folders; open a note in your PR instead.
-2. `packages/contracts` and `apps/api/src/db` (schema/migrations) are owned by the **Lead** lane. Other lanes propose changes in a small separate PR titled `contract: …`; the Lead merges them. Migrations are numbered by the Lead to avoid collisions.
+2. `backend/contracts` and `backend/src/db` (schema/migrations) are owned by the **Lead** lane. Other lanes propose changes in a small separate PR titled `contract: …`; the Lead merges them. Migrations are numbered by the Lead to avoid collisions.
 3. `src/i18n/*.json`: add keys only under your lane's namespace (`operator.*`, `admin.*`, …). Never reorder or rewrite others' keys.
 4. Each agent works in its own git worktree on branch `lane/<id>` and merges to `main` through a PR that passes `typecheck`, `lint` and tests.
 5. Follow `main-coding-skill`: smallest change that meets the lane's "Done when", no speculative abstractions, verify before claiming done.
@@ -88,26 +90,28 @@ Agents use placeholders until these arrive. Track them; Phase 3 cannot close wit
 | Site-code nomenclature agreed with Construction Monitoring team | B3 | `KA-<district>-<seq>` — must be swappable |
 | STT provider account (Bhashini / Google / Azure) | B6 | Fake adapter returning canned transcripts |
 | WhatsApp Business account + Meta-approved templates | B5 | Fake adapter that logs messages |
-| Hosting choice (India region) | Phase 3 | docker-compose locally |
+| Supabase project (India region, ap-south-1) | B1 onward | Tests run on PGlite (in-memory Postgres) |
 
 ---
 
 ## 3. Phase 0 — Lead (one agent, must finish first)
 
-**Owns:** repo root, `packages/contracts`, `apps/api/src/db`, `apps/api/seed`, CI config.
+**Status (2026-12-09):** done except the Supabase run and the MSW mocks. Contracts, DB schema (2 migrations), seed and tests are in `backend/`; `npm run typecheck` and `npm test` pass (16 tests, on PGlite). Waiting on: Supabase project connection details to run migrate + seed for real, and your review of the contracts. MSW mocks (item 5) move to the start of the frontend phase.
+
+**Owns:** repo root, `backend/contracts`, `backend/src/db`, `backend/seed`, CI config.
 
 **Build:**
-1. Monorepo (pnpm workspaces), TypeScript strict, ESLint/Prettier, Vitest, Playwright; `docker-compose.yml` with Postgres + MinIO.
+1. Monorepo (npm workspaces), TypeScript strict, ESLint/Prettier, Vitest, Playwright.
 2. **DB schema v1** for every entity in design doc "Core data entities": System, Jurisdiction, ModuleType, ModuleInstance, TaskDefinition (+ steps, PPE, preconditions, evidence flags), ReadingDefinition + Rule, Media, TaskOccurrence, Completion (+ CompletionMedia), HandOverRecord, ExternalReference, LoadLog, AlertEvent / EscalationEvent, PerformanceReport, User / Assignment, ConfigDefault + per-system override, AuditLog (append-only: DB trigger blocks UPDATE/DELETE). All ids UUID; every row has `source` + timestamps.
-3. **Contracts** in `packages/contracts`:
+3. **Contracts** in `backend/contracts`:
    - zod schemas for every entity DTO and every endpoint (route table with method, path, role(s) allowed).
    - Enums: roles (7), module codes (18), task origins, occurrence statuses (Scheduled, Due, Completed, Synced, Reviewed, Overdue, ClosedWithReason, Returned), frequency rule types, alert types, symptoms.
    - **Sync protocol** (see §6) and **QR payload** format (see §6).
    - **Hand-over JSON schema** (design doc "Integration readiness") — fixed and versioned.
 4. **Seed**: 18 module types, the seed task list, reading rules, emergency playbooks, configurable defaults table (all from the design doc), sample LGD, one demo system per type (DEWATS full train, greywater), one user per role.
-5. MSW mock generator in `apps/web/src/mocks` from the contracts, with seed-shaped fake data.
+5. MSW mock generator in `frontend/src/mocks` from the contracts, with seed-shaped fake data. *(Deferred to frontend phase.)*
 
-**Done when (G0):** `pnpm i && docker compose up -d && pnpm db:migrate && pnpm db:seed` works on a clean checkout; `pnpm typecheck` passes; the web app boots against mocks and shows "hello"; contracts reviewed by the user.
+**Done when (G0):** `npm install && npm run db:migrate && npm run db:seed` works on a clean checkout against a Supabase dev project; `npm run typecheck` and `npm test` pass; contracts reviewed by the user.
 
 ---
 
@@ -116,8 +120,8 @@ Agents use placeholders until these arrive. Track them; Phase 3 cannot close wit
 Each lane implements the endpoints in its part of the route table, with tests. All endpoints enforce role + jurisdiction + assigned-system scope through B1's middleware, and write state changes through B1's audit helper.
 
 ### B1 — Platform: auth, users, access, audit, locations  *(Wave 1)*
-**Owns:** `apps/api/src/modules/{auth,users,access,audit,locations}`
-- Phone OTP login (SMS provider adapter; fake in dev), sessions/JWT with refresh, PIN reset by Admin.
+**Owns:** `backend/src/modules/{auth,users,access,audit,locations}`
+- Phone OTP login through **Supabase Auth** (phone provider; needs an SMS provider configured in Supabase, e.g. Twilio or MessageBird, with DLT registration for India). The API wraps it (`/auth/otp`), verifies Supabase JWTs and links `auth.users.id` to `app.app_user.auth_user_id`. Only phones already added by a CDD Admin can sign in. PIN reset by Admin.
 - Users, roles, assignments to systems and jurisdictions; language; WhatsApp consent flag; availability.
 - **Access middleware**: role × capability matrix from design doc "Permissions", scoped by jurisdiction / assigned systems, plus the **CDD view-only rule after the support period ends** (Admin keeps users + hand-over).
 - Audit helper `audit(actor, entity, before, after, reason)` used by all lanes; audit read API.
@@ -126,15 +130,15 @@ Each lane implements the endpoints in its part of the route table, with tests. A
 - **Done when:** permission matrix has one test per cell; a CDD Engineer is blocked from changing parameters on a system past its support period and allowed before it.
 
 ### B2 — Catalogue and media  *(Wave 1)*
-**Owns:** `apps/api/src/modules/{catalogue,media}`
+**Owns:** `backend/src/modules/{catalogue,media}`
 - CRUD for module types (versioned code table + mapping table for Construction Monitoring codes), task definitions with steps, reading definitions, rules, PPE/preconditions.
 - Catalogue change flow: Engineer **proposes**, Admin **approves**; every change audited.
-- Media library: upload via presigned URL, server-side compress reference pictures to ~200 KB, per-language captions, per-state variants; signed read URLs.
+- Media library on **Supabase Storage** (private buckets): upload via signed upload URL, server-side compress reference pictures to ~200 KB, per-language captions, per-state variants; signed read URLs.
 - Media manifest endpoint for device caching (ids, hashes, sizes, URLs).
 - **Done when:** seed catalogue loads and round-trips through the API; an Engineer proposal is invisible to operators until approved.
 
 ### B3 — Systems, onboarding, placards, hand-over  *(Wave 2; needs B1 first slice, B2 catalogue read)*
-**Owns:** `apps/api/src/modules/{systems,onboarding,placards,handover}`
+**Owns:** `backend/src/modules/{systems,onboarding,placards,handover}`
 - Register system (paths New / Existing / Commissioned), site-code generator (unique, never reused, format configurable), capacity, source, load-capture method.
 - Train builder API: ordered module instances, counts (ABR-1, ABR-2), upstream/downstream links, sub-assets, per-instance parameters with defaults.
 - Catalogue binding per system: switch off a task, change its frequency.
@@ -144,7 +148,7 @@ Each lane implements the endpoints in its part of the route table, with tests. A
 - **Done when:** a demo greywater system can be registered, trained, placards printed, walked through and activated entirely via API tests.
 
 ### B4 — Scheduler, task lifecycle, sync  *(Wave 2; needs B2, B3 activation event)*
-**Owns:** `apps/api/src/modules/{scheduler,occurrences,completions,sync}`, `apps/api/src/jobs/scheduler.ts`
+**Owns:** `backend/src/modules/{scheduler,occurrences,completions,sync}`, `backend/src/jobs/scheduler.ts`
 - Frequency engine for every rule type in design doc "Frequency rules" (daily+window, weekly weekday, every-n-days from last completion, monthly by date, every-n-months, yearly/multi-year range with reminder at range start, on-condition, follow-up). Long tasks float from last completion.
 - Rolling **14-day** generation job; idempotent (re-running never duplicates).
 - Lifecycle transitions incl. Returned → Due, Overdue at 18:00 (config), ClosedWithReason.
@@ -155,7 +159,7 @@ Each lane implements the endpoints in its part of the route table, with tests. A
 - **Done when:** one test per seed task for scheduling + completion (design doc "Catalogue-driven tests"); a completion with device time 17:50 synced next day is not Overdue.
 
 ### B5 — Rules, emergency bundles, load/mode, escalation, notifications  *(Wave 3; needs B4)*
-**Owns:** `apps/api/src/modules/{rules,load,escalation,alerts,notifications}`, `apps/api/src/jobs/{escalation,whatsapp}.ts`
+**Owns:** `backend/src/modules/{rules,load,escalation,alerts,notifications}`, `backend/src/jobs/{escalation,whatsapp}.ts`
 - Rules engine on `completion.synced`: seed reading rules (sludge > 50 cm, residual band, ΔP ≥ 1, swivel off target, grease "excess", unusual flow 3-day follow-up, UV, pumps). Rules are data, not code.
 - Emergency playbooks: symptom → task bundle due today on affected / downstream / all-anaerobic modules + supervisor alert.
 - Load log (flow meter, pump run-hours × rated flow, operator estimate) → operating mode with per-system thresholds.
@@ -165,7 +169,7 @@ Each lane implements the endpoints in its part of the route table, with tests. A
 - **Done when:** escalation timing test across a Sunday passes; each seed rule has a test; WhatsApp adapter swap needs no code change (fake ↔ real by config).
 
 ### B6 — Voice-notes, lab reports, dashboards API, exports  *(Wave 3; needs B4 media on completions)*
-**Owns:** `apps/api/src/modules/{voice,reports,dashboards,exports}`, `apps/api/src/jobs/stt.ts`
+**Owns:** `backend/src/modules/{voice,reports,dashboards,exports}`, `backend/src/jobs/stt.ts`
 - STT job: on voice-note upload → provider adapter (Bhashini / Google / Azure; India-region) → transcript in spoken language + English translation + confidence; "check the audio" when low; supervisor correction stored beside original + audited. 2-minute cap enforced server-side.
 - Lab report repository: upload PDF/photo, source lab, sample date, period, sampling point, optional parameters; reporting-gap flag. Never scores or links to operator tasks.
 - Dashboard read APIs: systems list (mode, last sync, 30-day compliance, open problems), system page (train, next due, last reading), escalation queue, inbox, review queue, jurisdiction roll-ups for Block/District/State.
@@ -174,7 +178,7 @@ Each lane implements the endpoints in its part of the route table, with tests. A
 
 ---
 
-## 5. Frontend lanes (React PWA, `apps/web`)
+## 5. Frontend lanes (React PWA, `frontend/`)
 
 All lanes: React + TypeScript + Vite, React Router, TanStack Query for online reads, i18next, Ember Studio tokens. Develop against MSW mocks until the matching backend lane merges.
 
@@ -246,7 +250,7 @@ All lanes: React + TypeScript + Vite, React Router, TanStack Query for online re
 
 ## 8. Phase 2 — Integration (gate G2)
 1. Switch each frontend lane from MSW to the real API, lane by lane.
-2. Run the core loop end-to-end on docker-compose: onboard → activate → occurrences → operator scan + complete offline → reconnect → rule fires → alert + WhatsApp (fake) → supervisor review → missed task escalates through Day 3.
+2. Run the core loop end-to-end on a Supabase dev project: onboard → activate → occurrences → operator scan + complete offline → reconnect → rule fires → alert + WhatsApp (fake) → supervisor review → missed task escalates through Day 3.
 **G2 passes when** that loop runs green in Playwright for one DEWATS and one greywater demo system.
 
 ## 9. Phase 3 — Hardening (→ UAT)
