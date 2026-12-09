@@ -1,0 +1,12 @@
+# Client source document - keep out of the repo
+*.docx
+
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+.pglite/
