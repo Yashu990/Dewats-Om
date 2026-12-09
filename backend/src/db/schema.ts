@@ -75,6 +75,8 @@ export const appUser = app.table("app_user", {
   whatsappConsent: boolean("whatsapp_consent").notNull().default(false),
   whatsappConsentAt: ts("whatsapp_consent_at"),
   active: boolean("active").notNull().default(true),
+  /** Incremented by Admin PIN reset. The PIN itself is never stored on the server. */
+  pinVersion: integer("pin_version").notNull().default(1),
   jurisdictionId: uuid("jurisdiction_id").references(() => jurisdiction.id),
   source: source(),
   createdAt: createdAt(),
@@ -103,6 +105,10 @@ export const device = app.table("device", {
   userAgent: text("user_agent"),
   lastPullAt: ts("last_pull_at"),
   lastPushAt: ts("last_push_at"),
+  /** When a PIN was set on this device, and for which pinVersion. */
+  pinSetAt: ts("pin_set_at"),
+  pinVersion: integer("pin_version"),
+  signedOutAt: ts("signed_out_at"),
   createdAt: createdAt(),
 });
 

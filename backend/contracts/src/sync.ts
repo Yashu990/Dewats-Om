@@ -34,6 +34,8 @@ export const PullResponse = z.object({
   mediaManifest: z.array(MediaManifestEntry),
   config: z.record(z.uuid(), ConfigValues),
   qrPublicKeyJwk: z.record(z.string(), z.unknown()),
+  /** If higher than the version the device's PIN was set for, the device must ask for OTP + a new PIN. */
+  pinVersion: z.number().int().positive(),
 });
 export type PullResponse = z.infer<typeof PullResponse>;
 

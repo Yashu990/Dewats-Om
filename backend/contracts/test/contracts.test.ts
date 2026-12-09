@@ -63,3 +63,23 @@ describe("config and hand-over", () => {
     expect(schema.required).toContain("asBuiltModules");
   });
 });
+
+import { PIN_POLICY, hashPin, pinProblem, verifyPin } from "../src/index.js";
+
+describe("app PIN", () => {
+  it("refuses weak PINs", () => {
+    expect(pinProblem("123")).toBe("length");
+    expect(pinProblem("12a4")).toBe("digits");
+    expect(pinProblem("0000")).toBe("repeated");
+    expect(pinProblem("1234")).toBe("sequence");
+    expect(pinProblem("9876")).toBe("sequence");
+    expect(pinProblem("2580")).toBeNull();
+  });
+
+  it("verifies the right PIN and rejects a wrong one", async () => {
+    const salt = crypto.getRandomValues(new Uint8Array(PIN_POLICY.hash.saltBytes));
+    const stored = await hashPin("2580", salt);
+    expect(await verifyPin("2580", salt, stored)).toBe(true);
+    expect(await verifyPin("2581", salt, stored)).toBe(false);
+  });
+});

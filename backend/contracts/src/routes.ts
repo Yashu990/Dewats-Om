@@ -73,14 +73,20 @@ export const BindingBody = z.object({
 export const routes = {
   // ── B1 platform ────────────────────────────────────────────────
   requestOtp: { method: "POST", path: "/auth/otp", lane: "B1", auth: "public", body: z.object({ phone: User.shape.phone }), response: Ok },
-  verifyOtp: { method: "POST", path: "/auth/otp/verify", lane: "B1", auth: "public", body: z.object({ phone: User.shape.phone, code: z.string().regex(/^\d{4,8}$/) }), response: Session },
+  /** Registers the device on success. The app then asks the user to set a PIN (pin.ts) unless one is already set for this user's current pinVersion. */
+  verifyOtp: { method: "POST", path: "/auth/otp/verify", lane: "B1", auth: "public", body: z.object({ phone: User.shape.phone, code: z.string().regex(/^\d{4,8}$/), deviceId: z.string().min(8) }), response: Session },
+  /** Ends the session on this device (Supabase sign-out). */
+  logout: { method: "POST", path: "/auth/logout", lane: "B1", body: z.object({ deviceId: z.string().min(8) }), response: Ok },
+  /** Records that a PIN was set on this device; the PIN itself never leaves the device. */
+  pinSet: { method: "POST", path: "/me/pin", lane: "B1", body: z.object({ deviceId: z.string().min(8), pinVersion: z.number().int().positive() }), response: Ok },
   refresh: { method: "POST", path: "/auth/refresh", lane: "B1", auth: "public", body: z.object({ refreshToken: z.string() }), response: Session },
   me: { method: "GET", path: "/me", lane: "B1", response: User },
   updateMe: { method: "PATCH", path: "/me", lane: "B1", body: z.object({ language: Language.optional() }), response: User },
   listUsers: { method: "GET", path: "/users", lane: "B1", capability: "users.manage", query: PageQuery.extend({ role: Role.optional() }), response: Page(User) },
   createUser: { method: "POST", path: "/users", lane: "B1", capability: "users.manage", body: User.omit({ id: true, active: true }), response: User },
   updateUser: { method: "PATCH", path: "/users/:id", lane: "B1", capability: "users.manage", params: IdParam, body: User.omit({ id: true }).partial(), response: User },
-  resetPin: { method: "POST", path: "/users/:id/reset-pin", lane: "B1", capability: "users.manage", params: IdParam, response: Ok },
+  /** Increments the user's pinVersion and signs them out everywhere; next use needs OTP and a new PIN. Audited. */
+  resetPin: { method: "POST", path: "/users/:id/reset-pin", lane: "B1", capability: "users.manage", params: IdParam, response: z.object({ pinVersion: z.number().int().positive() }) },
   jurisdictions: { method: "GET", path: "/jurisdictions", lane: "B1", query: z.object({ parentId: Id.optional() }), response: z.array(Jurisdiction) },
   auditLog: {
     method: "GET", path: "/audit", lane: "B1", capability: "audit.view",

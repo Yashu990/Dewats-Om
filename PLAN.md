@@ -16,6 +16,7 @@ This plan turns the design doc into work that several coding agents can run at t
 | D3 | **Contract-first**: every API request/response is a zod schema in `backend/contracts`. Frontend agents build against mocks generated from it; backend agents implement it. | This is what lets frontend and backend lanes work in parallel. | Decided by plan |
 | D4 | **Offline store: IndexedDB** (Dexie) + Cache Storage for pictures/audio, managed by a service worker (Workbox via `vite-plugin-pwa`). | PWA equivalent of "SQLite + file cache". | Decided by plan |
 | D5 | **UI follows Ember Studio** (`.claude/DESIGN.md`), with one override for operator screens: every touch target ≥ 48px (use the "large" button size), one decision per screen. | Design doc's low-literacy rules beat the design system where they clash. | Decided by plan |
+| D7 | **Login = SMS OTP once per phone, then a 4-digit app PIN** that unlocks the app online or offline. PIN checked on the device only (salted PBKDF2); server keeps just a `pinVersion`. Admin "reset PIN" bumps it and signs the user out → OTP + new PIN. 5 wrong PINs → OTP again; unsent work is kept. Spec: `backend/contracts/src/pin.ts`. | Design doc asks for OTP login *and* Admin PIN reset; OTP alone cannot work during 7 days offline. | Decided — CDD to confirm |
 | D6 | Languages at launch: English + Kannada. All strings in i18n files from day one. | Design doc NFR. | Decided |
 
 ### PWA limits the team must design around (mostly iOS)
@@ -121,7 +122,7 @@ Each lane implements the endpoints in its part of the route table, with tests. A
 
 ### B1 — Platform: auth, users, access, audit, locations  *(Wave 1)*
 **Owns:** `backend/src/modules/{auth,users,access,audit,locations}`
-- Phone OTP login through **Supabase Auth** (phone provider; needs an SMS provider configured in Supabase, e.g. Twilio or MessageBird, with DLT registration for India). The API wraps it (`/auth/otp`), verifies Supabase JWTs and links `auth.users.id` to `app.app_user.auth_user_id`. Only phones already added by a CDD Admin can sign in. PIN reset by Admin.
+- Phone OTP login through **Supabase Auth** (phone provider; needs an SMS provider configured in Supabase, e.g. Twilio or MessageBird, with DLT registration for India). The API wraps it (`/auth/otp`), verifies Supabase JWTs and links `auth.users.id` to `app.app_user.auth_user_id`. Only phones already added by a CDD Admin can sign in. App PIN per D7: `pinSet`, `resetPin` (bump `pinVersion` + Supabase sign-out of all sessions), `logout`. Supabase refresh tokens must outlive 7+ days offline.
 - Users, roles, assignments to systems and jurisdictions; language; WhatsApp consent flag; availability.
 - **Access middleware**: role × capability matrix from design doc "Permissions", scoped by jurisdiction / assigned systems, plus the **CDD view-only rule after the support period ends** (Admin keeps users + hand-over).
 - Audit helper `audit(actor, entity, before, after, reason)` used by all lanes; audit read API.
@@ -187,7 +188,7 @@ All lanes: React + TypeScript + Vite, React Router, TanStack Query for online re
 - PWA: manifest, Workbox service worker (precache app shell; runtime cache for media), install prompt + iOS "Add to Home Screen" guide, update-available toast.
 - **Ember Studio component set**: Button (sm/md/lg, primary/secondary/ghost/destructive), Card (incl. left stripe, selected), Input, NumberStepper, PickList, Chip, ProgressBar, Avatar stack, Tabs, Sidebar nav, Modal, Toast, StatusBadge, SyncStalenessBadge, EmptyState. Fonts self-hosted (offline) — Playfair Display, Source Sans 3, Fira Code.
 - Layouts: operator = bottom tab bar (Today, Modules, Flag, Me) with 48px+ targets; all other roles = 256px sidebar per DESIGN.md; responsive on phone.
-- OTP login screens, role-based routing, language switch (en/kn).
+- OTP login screens, set-PIN and PIN-unlock screens (D7), role-based routing, language switch (en/kn).
 - **First slice others need:** tokens + Button/Card/Input + layouts + router.
 - **Done when:** Lighthouse PWA installable on Chrome Android; install guide works on iOS Safari; component page renders every component in en and kn.
 

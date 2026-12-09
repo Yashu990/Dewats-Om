@@ -210,6 +210,8 @@ export const User = z.object({
   active: z.boolean(),
   jurisdictionId: Id.nullable(),
   systemIds: z.array(Id),
+  /** Incremented by an Admin PIN reset; a device holding an older version must sign in again (see pin.ts). */
+  pinVersion: z.number().int().positive(),
 });
 export type User = z.infer<typeof User>;
 
