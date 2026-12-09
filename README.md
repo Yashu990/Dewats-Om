@@ -12,7 +12,20 @@ backend/              Node.js API (@dewats/api)
   src/db/             Drizzle schema + SQL migrations (all tables in the `app` schema)
   seed/               Module taxonomy, task catalogue, playbooks, config defaults, demo data
   contracts/          Shared zod schemas and API route table (@dewats/contracts), also used by the frontend
+frontend/             React PWA for every role (@dewats/web)
+  public/reference/   20 reference pictures from the CDD O&M manual, named by library key
+  src/ui/             Ember Studio components
+  src/features/       auth (OTP + PIN), operator, staff, help (reference pictures, module guides)
+docs/                 Architecture diagram from the design document
 ```
+
+## Run the frontend
+
+```sh
+npm run dev        # http://localhost:5173
+```
+
+With no `VITE_API_URL` set, sign-in runs in demo mode: pick a demo role, the SMS code is `123456`, then set a PIN.
 
 ## Run the backend checks
 

@@ -1,0 +1,42 @@
+{
+  "app": { "name": "DEWATS O&M", "tagline": "Operation and maintenance monitoring" },
+  "nav": {
+    "today": "Today", "modules": "Modules", "flag": "Flag a problem", "flagShort": "Flag", "me": "Me",
+    "dashboard": "Dashboard", "pictures": "Reference pictures", "help": "Help", "signOut": "Sign out"
+  },
+  "auth": {
+    "phoneTitle": "Sign in", "phoneLabel": "Mobile number", "phoneHint": "The number your CDD admin added for you",
+    "sendCode": "Send code", "codeTitle": "Enter the code", "codeSent": "We sent a 6-digit code by SMS to {{phone}}",
+    "codeLabel": "Code", "verify": "Verify", "changeNumber": "Change number",
+    "setPinTitle": "Set your PIN", "setPinHelp": "Choose 4 numbers. You will use them to open the app, even without network.",
+    "confirmPinTitle": "Enter the PIN again", "pinMismatch": "The PINs did not match. Try again.",
+    "pinWeak": { "repeated": "Do not use the same number four times.", "sequence": "Do not use numbers in a row like 1234." },
+    "unlockTitle": "Enter your PIN", "wrongPin": "Wrong PIN. {{left}} tries left.",
+    "lockedOut": "Too many wrong tries. Sign in again with an SMS code.", "forgotPin": "Forgot PIN? Sign in with SMS",
+    "unknownPhone": "This number is not registered. Ask your CDD admin.", "wrongCode": "Wrong code. Try again.",
+    "mockNotice": "Demo mode: no server yet. Use a demo number below; the code is 123456."
+  },
+  "operator": {
+    "todayEmptyTitle": "No tasks yet",
+    "todayEmpty": "Your tasks appear here after your site is activated and your phone has synced.",
+    "modulesIntro": "What each module does and how it looks when healthy.",
+    "flagTitle": "Flag a problem",
+    "flagEmpty": "Pick the module and the problem you see. This comes with the task screens."
+  },
+  "me": { "role": "Role", "phone": "Phone", "language": "Language" },
+  "help": {
+    "title": "Help", "safetyTitle": "Safety first",
+    "safetyRules": "Wear PPE. Keep the cover open 30 minutes before work. Never enter a tank. Switch off power before touching pumps or UV.",
+    "picturesLink": "All reference pictures"
+  },
+  "pictures": {
+    "title": "Reference pictures", "intro": "Pictures from the CDD O&M manual. They show how to do each step and how a healthy module looks.",
+    "all": "All", "usedIn": "Used in", "kind": { "howto": "How to", "healthy": "Healthy state", "guide": "How it works", "safety": "Safety" }
+  },
+  "staff": { "dashboardTitle": "Dashboard", "dashboardEmpty": "Systems, escalations and the inbox appear here once the backend is connected." },
+  "roles": {
+    "cdd_admin": "CDD Admin", "cdd_engineer": "CDD Engineer", "operator": "Operator", "supervisor": "Supervisor",
+    "block_ulb": "Block / ULB contact", "district_admin": "District administrator", "state_admin": "State administrator"
+  },
+  "common": { "back": "Back", "offline": "Offline: your work is saved on the phone" }
+}

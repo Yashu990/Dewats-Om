@@ -1,5 +1,6 @@
 # Client source document - keep out of the repo
 *.docx
+DEWATS_OM_Monitoring_App_Design_Document*.pdf
 
 node_modules/
 dist/
