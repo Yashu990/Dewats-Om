@@ -1,4 +1,4 @@
-import type { ModuleType } from "@dewats/contracts";
+import type { ModuleType } from "../catalogue.js";
 
 /** Master taxonomy: 18 module types (design doc "Module taxonomy"). Kannada names come with the Stage 1 content freeze. */
 export const MODULE_TYPES: ModuleType[] = [

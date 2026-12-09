@@ -1,3 +1,4 @@
+import { MODULE_LIST, STAGE_LABEL } from "../catalogue/catalogue";
 /**
  * Seed reference pictures (design doc "Seed reference pictures"), taken from the CDD DEWATS O&M manual.
  * Files live in /public/reference/<key>.jpg and are precached by the service worker, so they show offline.
@@ -104,24 +105,10 @@ export const REFERENCE_PICTURES: ReferencePicture[] = [
   { key: "GUIDE.PGF", kind: "guide", modules: ["PGF"], title: "How a planted gravel filter works", shows: "Reference guide for the PGF.", usedIn: ["PGF module page"] },
 ];
 
-/** Module types (design doc "Module taxonomy"); the live list comes from the catalogue API later. */
-export const MODULES: { code: string; name: string; stage: string }[] = [
-  { code: "INL", name: "Inlet / inspection chamber", stage: "Conveyance" },
-  { code: "REG", name: "Register / interconnecting pipeline", stage: "Conveyance" },
-  { code: "GT", name: "Grease trap", stage: "Preliminary" },
-  { code: "SCR", name: "Screen chamber", stage: "Preliminary" },
-  { code: "BT", name: "Balancing tank / wet well", stage: "Preliminary" },
-  { code: "SET", name: "Settler", stage: "Primary" },
-  { code: "ABR", name: "Anaerobic baffled reactor", stage: "Secondary" },
-  { code: "AF", name: "Anaerobic filter", stage: "Secondary" },
-  { code: "ISAF", name: "Integrated settler + anaerobic filter", stage: "Primary + secondary" },
-  { code: "PGF", name: "Horizontal planted gravel filter", stage: "Tertiary" },
-  { code: "PP", name: "Polishing pond", stage: "Tertiary" },
-  { code: "CT", name: "Collection tank", stage: "Collection" },
-  { code: "TWS", name: "Treated water storage tank", stage: "Collection / reuse" },
-  { code: "PSF", name: "Pressure sand filter", stage: "Advanced" },
-  { code: "ACF", name: "Activated carbon filter", stage: "Advanced" },
-  { code: "UV", name: "UV reactor and control panel", stage: "Disinfection" },
-  { code: "VNT", name: "Vent pipe", stage: "Ancillary" },
-  { code: "SITE", name: "Site and premises", stage: "General" },
-];
+/**
+ * Module types (design doc "Module taxonomy"), from the shared seed the backend loads into the database.
+ * Plain-English view for screens: code, name, treatment stage and sub-assets.
+ */
+export const MODULES: { code: string; name: string; stage: string; subAssets: string[] }[] = MODULE_LIST.map((m) => ({
+  code: m.code, name: m.name.en, stage: STAGE_LABEL[m.stage], subAssets: m.subAssets.map((a) => a.en),
+}));

@@ -1,3 +1,4 @@
+import { capturedLabel, frequencyLabel, tasksForModule } from "../../catalogue/catalogue";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
@@ -88,6 +89,7 @@ export function ModulesPage() {
               <div className="stack-sm">
                 <span className="overline">{m.code} · {m.stage}</span>
                 <h3>{m.name}</h3>
+                <span className="caption">{tasksForModule(m.code).length} tasks{m.subAssets.length ? ` · ${m.subAssets.join(", ")}` : ""}</span>
               </div>
             </Link>
           );
@@ -104,11 +106,28 @@ export function ModuleDetail() {
   const m = MODULES.find((x) => x.code === code);
   if (!m) return <EmptyState icon="modules" title="Not found" />;
   const pics = REFERENCE_PICTURES.filter((p) => p.modules.includes(m.code));
+  const tasks = tasksForModule(m.code);
   return (
     <div className="stack">
       <div><Button variant="ghost" size="sm" icon="back" onClick={() => navigate(-1)}>{t("common.back")}</Button></div>
       <span className="overline">{m.code} · {m.stage}</span>
       <h1>{m.name}</h1>
+      {m.subAssets.length > 0 && <p className="small muted">Sub-assets: {m.subAssets.join(", ")}</p>}
+      <h2>Tasks on this module</h2>
+      {tasks.length === 0 ? <p className="muted small">No seed task for this module type.</p> : (
+        <div className="list">
+          {tasks.map((task) => (
+            <Link key={task.code} to={`/tasks/${task.code}`} className="card card--interactive">
+              <div className="row wrap" style={{ justifyContent: "space-between" }}>
+                <strong>{task.name.en}</strong>
+                <Badge>{frequencyLabel(task.frequency)}</Badge>
+              </div>
+              <span className="small muted">{capturedLabel(task)}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+      <h2>Reference pictures</h2>
       {pics.length ? (
         <div className="grid-cards">{pics.map((p) => <PictureCard key={p.key} p={p} />)}</div>
       ) : (

@@ -6,6 +6,8 @@ import {
   AUDIT, JURISDICTION_LABEL, LONG_TASKS, REPORTS, SYSTEMS, TIER_FROM, TRAINS, USERS, WHATSAPP_TEMPLATES, systemsFor,
 } from "../../demo/data";
 import { useDemo } from "../../demo/store";
+import { CATALOGUE_TASKS } from "../../catalogue/catalogue";
+import { ModuleTaxonomy, TaskTable } from "../catalogue/components";
 import { MODULES, REFERENCE_PICTURES, referenceUrl } from "../../reference/library";
 import { useSession } from "../auth/session";
 import { ModeBadge, PageHead, Section, SyncBadge, SystemsTable, TierBadge, systemById, when } from "./components";
@@ -338,16 +340,11 @@ export function CataloguePage() {
           </div>
         </Section>
       )}
-      <Section title="Module types (18)">
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>Code</th><th>Module type</th><th>Stage</th><th>Reference pictures</th></tr></thead>
-            <tbody>{MODULES.map((m) => (
-              <tr key={m.code}><td className="strong">{m.code}</td><td>{m.name}</td><td className="small">{m.stage}</td>
-                <td className="small">{REFERENCE_PICTURES.filter((p) => p.modules.includes(m.code)).length || <span className="caption">Site photo until added</span>}</td></tr>
-            ))}</tbody>
-          </table>
-        </div>
+      <Section title={`Seed tasks (${CATALOGUE_TASKS.length})`}>
+        <TaskTable linkTo={(c) => `/tasks/${c}`} />
+      </Section>
+      <Section title={`Module taxonomy (${MODULES.length})`}>
+        <ModuleTaxonomy linkTo={(c) => `/modules/${c}`} />
       </Section>
       <Toast />
     </div>

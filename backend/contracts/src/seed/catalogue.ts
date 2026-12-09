@@ -1,5 +1,5 @@
-import type { LText, ReadingDefinition, Rule, TaskDefinition } from "@dewats/contracts";
-import { TaskDefinition as TaskDefinitionSchema } from "@dewats/contracts";
+import type { LText, ReadingDefinition, Rule, TaskDefinition } from "../catalogue.js";
+import { TaskDefinition as TaskDefinitionSchema } from "../catalogue.js";
 
 /**
  * Seed task catalogue: the 33 tasks in the design doc "Seed task list", plus 4 system tasks

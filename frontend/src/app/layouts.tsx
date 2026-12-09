@@ -59,7 +59,9 @@ export function StaffLayout() {
   const items = [
     ...(user ? navFor(user.role) : []),
     { to: "/modules", icon: "book" as IconName, label: t("nav.modules") },
+    { to: "/tasks", icon: "list" as IconName, label: "Task catalogue" },
     { to: "/help", icon: "help" as IconName, label: t("nav.help") },
+    { to: "/about", icon: "book" as IconName, label: "About this app" },
   ];
   return (
     <div className="staff">

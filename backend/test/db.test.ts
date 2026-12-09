@@ -2,8 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as s from "../src/db/schema.js";
 import { createTestDb } from "../src/db/test-db.js";
-import { SEED_TASKS } from "../seed/data/catalogue.js";
-import { MODULE_TYPES } from "../seed/data/module-types.js";
+import { MODULE_TYPES, SEED_TASKS } from "@dewats/contracts/seed";
 import { PLAYBOOKS } from "../seed/data/playbooks.js";
 import { type AnyDb, countRows, seedCatalogue, seedDemo, validateCatalogue } from "../seed/seed.js";
 

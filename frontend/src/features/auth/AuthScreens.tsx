@@ -5,12 +5,15 @@ import { Banner, Button, Field, Icon, PinPad } from "../../ui";
 import { AuthError, DEMO_USERS, MOCK_AUTH, useSession } from "./session";
 import "./auth.css";
 
-function Shell({ title, icon, children }: { title: string; icon: "phone" | "lock" | "shield"; children: ReactNode }) {
+function Shell({ title, icon, children, home }: { title: string; icon: "phone" | "lock" | "shield"; children: ReactNode; home?: boolean }) {
   const { t } = useTranslation();
   return (
     <main className="auth">
       <div className="auth__card card">
-        <p className="overline">{t("app.name")}</p>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <p className="overline">{t("app.name")}</p>
+          {home && <a href="/" className="small">What is this app?</a>}
+        </div>
         <div className="row">
           <Icon name={icon} size={24} />
           <h1>{title}</h1>
@@ -48,7 +51,7 @@ export function SignIn() {
   if (!sentTo) {
     const submit = (e: FormEvent) => { e.preventDefault(); const p = toE164(phone); void run(async () => { await session.requestOtp(p); setSentTo(p); }); };
     return (
-      <Shell title={t("auth.phoneTitle")} icon="phone">
+      <Shell title={t("auth.phoneTitle")} icon="phone" home>
         <form className="stack" onSubmit={submit}>
           <Field label={t("auth.phoneLabel")} hint={t("auth.phoneHint")} error={error} type="tel" inputMode="tel" autoComplete="tel"
             value={phone} onChange={(e) => setPhone(e.target.value)} required />
