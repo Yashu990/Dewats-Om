@@ -4,19 +4,6 @@ import { Button, Card, Chip, EmptyState, Icon } from "../../ui";
 import { LANGUAGES, setLanguage } from "../../i18n";
 import { useSession } from "../auth/session";
 
-/** Today list. Filled by the sync engine (lane F2) once lane B4 serves occurrences. */
-export function TodayPage() {
-  const { t } = useTranslation();
-  return (
-    <div className="stack">
-      <h1>{t("nav.today")}</h1>
-      <EmptyState icon="today" title={t("operator.todayEmptyTitle")}>
-        <p>{t("operator.todayEmpty")}</p>
-      </EmptyState>
-    </div>
-  );
-}
-
 /** Flag a problem. The full flow (module → symptom → photo → voice-note) comes with lane F3. */
 export function FlagPage() {
   const { t } = useTranslation();

@@ -6,13 +6,14 @@ import {
   AUDIT, JURISDICTION_LABEL, LONG_TASKS, REPORTS, SYSTEMS, TIER_FROM, TRAINS, USERS, WHATSAPP_TEMPLATES, systemsFor,
 } from "../../demo/data";
 import { useDemo } from "../../demo/store";
+import { registrationFor } from "../../demo/registry";
 import { CATALOGUE_TASKS } from "../../catalogue/catalogue";
 import { ModuleTaxonomy, TaskTable } from "../catalogue/components";
 import { MODULES, REFERENCE_PICTURES, referenceUrl } from "../../reference/library";
 import { useSession } from "../auth/session";
 import { ModeBadge, PageHead, Section, SyncBadge, SystemsTable, TierBadge, systemById, when } from "./components";
 
-function useRole(): Role {
+export function useRole(): Role {
   return useSession().user!.role;
 }
 
@@ -65,12 +66,14 @@ export function SystemDetailPage() {
   const pastSupport = new Date(s.supportEndsOn) < new Date();
   const isCdd = role === "cdd_admin" || role === "cdd_engineer";
   const reports = REPORTS.filter((r) => r.systemId === s.id);
+  const params = registrationFor(s.id)?.params;
   return (
     <div className="stack">
       <PageHead overline={`${s.district} · ${s.block} · ${s.village}`} title={`${s.siteCode} · ${s.name}`}
         actions={<>
-          {can("placards.print", s.id) && <Button variant="secondary" icon="file">Print QR placards</Button>}
-          {can("system.walkthrough", s.id) && s.status !== "monitoring_active" && <Button icon="check">Walk-through and activate</Button>}
+          {can("placards.print", s.id) && <Link to={`/systems/${s.id}/placards`} className="btn btn--secondary btn--md"><Icon name="file" />Print QR placards</Link>}
+          {s.status === "registered" && can("system.register", s.id) && role === "cdd_admin" && <Link to={`/onboarding?system=${s.id}`} className="btn btn--primary btn--md"><Icon name="check" />Finish registration</Link>}
+          {can("system.walkthrough", s.id) && s.status === "walkthrough" && <Link to={`/systems/${s.id}/walkthrough`} className="btn btn--primary btn--md"><Icon name="check" />Walk-through and activate</Link>}
         </>} />
       {isCdd && pastSupport && <Banner>CDD support period ended on {s.supportEndsOn}. You can view and add advisory comments, but cannot change parameters, close tasks or override.</Banner>}
       <div className="row wrap">
@@ -99,18 +102,19 @@ export function SystemDetailPage() {
               );
             })}
           </div>
-        ) : <p className="muted small">Module train shown once the system is built in onboarding (demo has trains for KA-DEMO-0001 and 0002).</p>}
+        ) : <p className="muted small">No module train yet. {role === "cdd_admin" || role === "cdd_engineer" ? <Link to={`/onboarding?system=${s.id}`}>Build it in onboarding</Link> : "CDD builds it in onboarding."}</p>}
         <p className="caption">Picture shown: reference picture until the walk-through site photo is taken.</p>
       </Section>
       <div className="cols">
         <Section title="Parameters">
           <Card>
             <dl className="kv">
-              <dt>Sludge trigger depth</dt><dd>{CONFIG_DEFAULTS.sludgeTriggerCm} cm</dd>
+              <dt>Sludge trigger depth</dt><dd>{params?.sludgeTriggerCm ?? CONFIG_DEFAULTS.sludgeTriggerCm} cm</dd>
+              {params?.swivelTargetCm != null && <><dt>Swivel-pipe target</dt><dd>{params.swivelTargetCm} cm</dd></>}
               <dt>Residual sludge band</dt><dd>{CONFIG_DEFAULTS.residualSludgeBandLowCm}–{CONFIG_DEFAULTS.residualSludgeBandHighCm} cm</dd>
-              <dt>Filter pressure limit</dt><dd>{CONFIG_DEFAULTS.filterPressureDiffLimitKgCm2} kg/cm²</dd>
+              <dt>Filter pressure limit</dt><dd>{params?.filterPressureDiffLimitKgCm2 ?? CONFIG_DEFAULTS.filterPressureDiffLimitKgCm2} kg/cm²</dd>
               <dt>Under / overloaded</dt><dd>&lt; {CONFIG_DEFAULTS.underloadedPct}% {CONFIG_DEFAULTS.underloadedDays} d / &gt; {CONFIG_DEFAULTS.overloadedPct}% {CONFIG_DEFAULTS.overloadedDays} d</dd>
-              <dt>Geofence</dt><dd>{CONFIG_DEFAULTS.geofenceEnabled ? "On" : "Off"}</dd>
+              <dt>Geofence</dt><dd>{(params?.geofenceEnabled ?? CONFIG_DEFAULTS.geofenceEnabled) ? `On · ${params?.geofenceRadiusM ?? CONFIG_DEFAULTS.geofenceRadiusM} m` : "Off"}</dd>
               <dt>CDD support ends</dt><dd>{s.supportEndsOn}</dd>
             </dl>
             <div style={{ marginTop: "var(--space-3)" }}>
@@ -240,9 +244,9 @@ export function ReviewPage() {
                 {r.flags.mediaPending && <Badge>Photo still uploading</Badge>}
               </div>
               <div className="compare">
-                {r.photos.map((p) => (
-                  <div key={p} className="photo-placeholder"><Icon name="picture" size={28} />Operator photo{p !== "single" ? ` (${p})` : ""}<span className="caption">time + GPS stamped</span></div>
-                ))}
+                {r.photos.map((p, i) => r.photoUrls?.[i]
+                  ? <figure key={p + i}><img src={r.photoUrls[i]} alt={`Operator photo${p !== "single" ? ` (${p})` : ""}`} /><figcaption className="caption">Operator photo{p !== "single" ? ` (${p})` : ""}</figcaption></figure>
+                  : <div key={p + i} className="photo-placeholder"><Icon name="picture" size={28} />Operator photo{p !== "single" ? ` (${p})` : ""}<span className="caption">time + GPS stamped</span></div>)}
                 <figure><img src={referenceUrl(r.referenceKey)} alt="Reference picture" /><figcaption className="caption">Reference picture</figcaption></figure>
               </div>
               {r.readings.length > 0 && <p className="small">{r.readings.join(" · ")}</p>}
@@ -456,31 +460,3 @@ export function SettingsPage() {
 }
 
 // ── Onboarding (Admin registers; Engineer drafts) ────────────────
-export function OnboardingPage() {
-  const role = useRole();
-  const steps = [
-    ["Register", "Path (New, Existing, Commissioned), LGD location, system type and source. The site code is generated."],
-    ["Record capacity", "Design flow in KLD."],
-    ["Build the train", "Pick module types, set counts (ABR-1, ABR-2), order inlet to outlet, mark sub-assets. Commissioned: upload the certificate PDF."],
-    ["Set parameters", "Sludge trigger, residual sludge, swivel target, PGF level, filter pressure limit, desludging interval, chambers."],
-    ["Bind the catalogue", "Each module brings its tasks and pictures; switch off a task or change its frequency."],
-    ["People, placards, hand-over", "Operator(s), supervisor, service provider; print QR placards; geofence; hand-over and support period."],
-    ["Walk-through and activate", "Supervisor fixes and scans each placard, takes a baseline photo per module, sets Monitoring Active."],
-  ];
-  return (
-    <div className="stack">
-      <PageHead title={role === "cdd_engineer" ? "Draft a system" : "Register a system"} intro={role === "cdd_engineer" ? "Engineers create a draft; the CDD Admin completes the registration." : "Seven steps, ending in an ordered train of modules bound to their tasks and reference pictures."} />
-      <div className="list">
-        {steps.map(([t, d], i) => (
-          <Card key={t} selected={i === 0}>
-            <div className="row" style={{ alignItems: "flex-start" }}>
-              <Badge tone={i === 0 ? "accent" : "neutral"}>{i + 1}</Badge>
-              <div className="stack-sm"><strong>{t}</strong><span className="small muted">{d}</span></div>
-            </div>
-          </Card>
-        ))}
-      </div>
-      <div><Button size="lg" icon="plus">Start</Button></div>
-    </div>
-  );
-}

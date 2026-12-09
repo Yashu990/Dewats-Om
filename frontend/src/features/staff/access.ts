@@ -13,6 +13,7 @@ export function navFor(role: Role): NavItem[] {
   const items: NavItem[] = [{ to: "/dashboard", icon: "dashboard", label: "Dashboard" }];
   items.push({ to: "/systems", icon: "modules", label: "Systems" });
   if (can("system.register")) items.push({ to: "/onboarding", icon: "plus", label: role === "cdd_engineer" ? "Draft a system" : "Register system" });
+  if (can("placards.print")) items.push({ to: "/placards", icon: "qr", label: "QR placards" });
   if (role in TIER_FROM) items.push({ to: "/escalations", icon: "alert", label: "Escalations" });
   if (can("tasks.review")) {
     items.push({ to: "/inbox", icon: "inbox", label: "Inbox" });

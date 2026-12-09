@@ -5,10 +5,14 @@ import { useSession } from "../features/auth/session";
 import { HomePage } from "../features/home/HomePage";
 import { TaskCataloguePage, TaskDetailPage } from "../features/catalogue/pages";
 import { HelpPage, ModuleDetail, ModulesPage, PictureDetail, PicturesPage } from "../features/help/pages";
-import { FlagPage, MePage, TodayPage } from "../features/operator/pages";
+import { FlagPage, MePage } from "../features/operator/pages";
+import { CantScanPage, ModuleCardPage, ScanPage, TaskRunPage, TodayPage } from "../features/operator/flow";
+import { PlacardPrintPage, PlacardsIndexPage } from "../features/placards/PrintPage";
+import { OnboardingPage } from "../features/onboarding/OnboardingPage";
+import { WalkthroughPage } from "../features/onboarding/WalkthroughPage";
 import { DashboardPage } from "../features/staff/dashboards";
 import {
-  AlertsPage, AuditPage, CataloguePage, EscalationsPage, InboxPage, MaintenancePage, OnboardingPage,
+  AlertsPage, AuditPage, CataloguePage, EscalationsPage, InboxPage, MaintenancePage,
   ReportsPage, ReviewPage, SettingsPage, SystemDetailPage, SystemsPage, UsersPage,
 } from "../features/staff/pages";
 import { navFor } from "../features/staff/access";
@@ -31,7 +35,7 @@ const STAFF_PAGES: Record<string, React.ReactNode> = {
   "/systems": <SystemsPage />, "/onboarding": <OnboardingPage />, "/escalations": <EscalationsPage />,
   "/inbox": <InboxPage />, "/review": <ReviewPage />, "/alerts": <AlertsPage />, "/maintenance": <MaintenancePage />,
   "/catalogue": <CataloguePage />, "/users": <UsersPage />, "/reports": <ReportsPage />, "/audit": <AuditPage />,
-  "/settings": <SettingsPage />,
+  "/settings": <SettingsPage />, "/placards": <PlacardsIndexPage />,
 };
 
 export function App() {
@@ -57,6 +61,11 @@ export function App() {
         {operator ? (
           <Route element={<OperatorLayout />}>
             <Route path="/today" element={<TodayPage />} />
+            <Route path="/scan" element={<ScanPage />} />
+            <Route path="/module/:label" element={<ModuleCardPage />} />
+            <Route path="/task/:id" element={<TaskRunPage />} />
+            <Route path="/cant-scan" element={<CantScanPage />} />
+            <Route path="/cant-scan/:label" element={<CantScanPage />} />
             <Route path="/flag" element={<FlagPage />} />
             <Route path="/me" element={<MePage />} />
             {shared}
@@ -66,6 +75,8 @@ export function App() {
           <Route element={<StaffLayout />}>
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/systems/:id" element={<SystemDetailPage />} />
+            <Route path="/systems/:id/placards" element={<PlacardPrintPage />} />
+            <Route path="/systems/:id/walkthrough" element={<WalkthroughPage />} />
             {/* Only the screens in this role's menu are routed; anything else goes to the dashboard. */}
             {navFor(user!.role).filter((n) => n.to in STAFF_PAGES).map((n) => <Route key={n.to} path={n.to} element={STAFF_PAGES[n.to]} />)}
             {shared}

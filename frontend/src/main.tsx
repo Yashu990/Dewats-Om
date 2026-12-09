@@ -5,6 +5,7 @@ import "@fontsource/fira-code/400.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./i18n";
+import "./demo/registry";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";

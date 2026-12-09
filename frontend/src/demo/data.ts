@@ -147,6 +147,8 @@ export interface DemoAlert {
   detail: string;
   at: string;
   resolved: boolean;
+  /** For placard overrides: the module the operator could not scan. */
+  placardLabel?: string;
 }
 
 export const ALERTS: DemoAlert[] = [
@@ -209,6 +211,8 @@ export interface DemoReview {
   completedAt: string;
   readings: string[];
   photos: ("single" | "before" | "after")[];
+  /** Real photos taken in this session (operator demo flow); otherwise placeholders are shown. */
+  photoUrls?: string[];
   flags: { outsideGeofence?: boolean; timeSkew?: boolean; placardOverride?: boolean; mediaPending?: boolean };
 }
 

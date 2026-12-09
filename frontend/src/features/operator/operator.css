@@ -1,0 +1,31 @@
+/* Operator task flow: large targets (48px+), one decision per screen. */
+.op-row { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border-left-width: 4px; text-decoration: none; color: var(--color-text); }
+.op-row--overdue { border-left-color: var(--color-error); }
+.op-row--now { border-left-color: var(--color-warning); }
+.op-row--later { border-left-color: var(--color-border); }
+.op-row--done { border-left-color: var(--color-success); opacity: 0.8; }
+.op-row__pic { width: 64px; height: 64px; flex-shrink: 0; border-radius: var(--radius-md); overflow: hidden; background: var(--color-bg); display: flex; align-items: center; justify-content: center; color: var(--color-neutral); }
+.op-row__pic img { width: 100%; height: 100%; object-fit: cover; }
+.op-row__text { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; min-width: 0; }
+
+.op-title { font-size: var(--text-subhead); }
+.op-module__pic { width: 100%; max-height: 260px; object-fit: contain; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.op-photo { width: 100%; border-radius: var(--radius-lg); border: 1px solid var(--color-border); }
+.op-step { font-size: var(--text-subhead); line-height: 1.4; margin: 0; }
+
+.op-checks { display: flex; flex-direction: column; gap: var(--space-2); }
+.op-check { display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch-min); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; font-weight: var(--weight-semibold); text-align: left; cursor: pointer; color: var(--color-text); }
+.op-check--on { border-color: var(--color-success); background: rgba(22, 163, 74, 0.08); }
+.op-check__box { width: 28px; height: 28px; flex-shrink: 0; border: 2px solid var(--color-border); border-radius: var(--radius-sm); display: inline-flex; align-items: center; justify-content: center; color: var(--color-on-fill); }
+.op-check--on .op-check__box { background: var(--color-success); border-color: var(--color-success); }
+
+.op-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: var(--space-2); }
+.op-pick { min-height: var(--touch-min); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; font-weight: var(--weight-semibold); cursor: pointer; color: var(--color-text); }
+.op-pick--on { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-on-fill); }
+
+.op-stepper { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.op-stepper > .small:first-child { width: 100%; }
+.op-stepper__input { width: 110px; text-align: center; font-size: var(--text-subhead); min-height: var(--touch-min); }
+
+.op-done { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-4); text-align: center; color: var(--color-success); }
+.op-done strong { color: var(--color-text); font-size: var(--text-subhead); }

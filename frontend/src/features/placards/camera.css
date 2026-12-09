@@ -1,0 +1,24 @@
+/* Live camera view for QR scanning and evidence photos. */
+.cam { display: flex; flex-direction: column; gap: var(--space-3); }
+.cam__view { position: relative; width: 100%; aspect-ratio: 1; background: var(--color-text); border-radius: var(--radius-lg); overflow: hidden; }
+.cam__view--photo { aspect-ratio: 4 / 3; }
+.cam__view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cam__frame { position: absolute; inset: 18%; border: 3px solid var(--color-on-fill); border-radius: var(--radius-lg); box-shadow: 0 0 0 9999px rgba(28, 25, 23, 0.35); }
+.cam__hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--color-on-fill); font-size: var(--text-small); }
+
+/* Printable placards */
+.placards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-4); }
+.placard { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-4); border: 2px solid var(--color-text); border-radius: var(--radius-lg); background: var(--color-bg); text-align: center; break-inside: avoid; page-break-inside: avoid; }
+.placard svg { width: 100%; max-width: 200px; height: auto; }
+.placard__label { font-family: var(--font-display); font-weight: 700; font-size: 28px; letter-spacing: -0.02em; line-height: 1; }
+.placard__name { font-size: var(--text-small); font-weight: var(--weight-semibold); }
+.placard__site { font-family: var(--font-code); font-size: var(--text-caption); color: var(--color-text-secondary); }
+.placard__foot { font-size: 10px; color: var(--color-text-secondary); }
+
+@media print {
+  .staff__side, .staff__top, .no-print { display: none !important; }
+  .staff__main { padding: 0 !important; max-width: none !important; }
+  .placards { grid-template-columns: repeat(3, 1fr); gap: 8mm; }
+  .placard { border-width: 1.5pt; }
+  body { background: var(--color-bg); }
+}
