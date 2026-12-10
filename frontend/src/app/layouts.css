@@ -30,11 +30,13 @@
 /* Computer: sidebar instead of the top bar and bottom tabs. */
 /* .op prefix: must beat .staff__side (display: flex), which comes later in this file. */
 .op .op__side, .op .op__offline { display: none; }
+.op__badges, .op__offline { flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.op__badges { display: flex; }
 @media (min-width: 1024px) {
   .op { flex-direction: row; }
   .op .op__side { display: flex; }
   .op__bar, .op__tabs { display: none; }
-  .op .op__offline { display: flex; justify-content: flex-end; }
+  .op .op__offline { display: flex; }
   .op__main { padding: var(--space-6) var(--space-8) var(--space-12); }
   .op__main--wide { max-width: var(--container-max); margin: 0; }
 }

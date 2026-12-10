@@ -1,10 +1,12 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { expandPlaybook, SYMPTOM_LABEL, type Symptom } from "@dewats/contracts";
 import { MODULE_TYPES, PLAYBOOKS, SEED_TASKS } from "@dewats/contracts/seed";
-import { ALERTS, INBOX, LONG_TASKS, OVERDUE, PROPOSALS, REPORTS, REVIEW, SYSTEMS, TRAINS, daysAgo, type DemoReview, type LabReport, type LongTask } from "./data";
+import { ALERTS, INBOX, LONG_TASKS, OVERDUE, PROPOSALS, REPORTS, REVIEW, SYSTEMS, TRAINS, daysAgo, type DemoAlert, type DemoInboxItem, type DemoReview, type LabReport, type LongTask } from "./data";
 import type { VoiceNote } from "../features/operator/VoiceNote";
 import { addAudit } from "./people";
 import { OPERATOR_HISTORY, OPERATOR_SYSTEM_ID, OPERATOR_TASKS, anyTask, type Occurrence, type WorkEntry } from "./operator";
+import { askToKeepStorage, idbGet, idbSet } from "../offline/idb";
+import { enqueue, loadOutbox, outboxItems, setTransport, startSync, useOutbox, type OutboxItem } from "../offline/outbox";
 
 /** What the operator captured for one task (design doc "Completion"). */
 export interface Completion {
@@ -12,21 +14,45 @@ export interface Completion {
   readings: string[];
   photos: { label: string; dataUrl: string }[];
   scan: { label: string; at: string } | { override: true };
-  sent: boolean; // false = "saved on phone", sent when the network returns
+  /** false = saved on the phone, waiting in the outbox; true = the server has it. */
+  sent: boolean;
   voiceNote?: VoiceNote;
 }
+export type NewCompletion = Omit<Completion, "sent">;
 
 /** A placard override for a module, valid for the rest of the day once approved. */
 export interface Override { status: "pending" | "approved"; alertId: string; day: string }
 
 const today = () => new Date().toISOString().slice(0, 10);
 const siteOf = (systemId: string) => SYSTEMS.find((x) => x.id === systemId)?.siteCode ?? systemId;
+const OPERATOR = "Demo Operator";
 
 /** Audit actions that count as overrides (design doc: placard, alert dismissal, reschedule, close, reassign; each with a reason). */
 export const OVERRIDE_ACTION = {
   placard: "Approved placard override", alert: "Dismissed alert", close: "Closed task with reason",
   reschedule: "Rescheduled task", reassign: "Reassigned task",
 } as const;
+
+// ── What travels in the outbox (phone → server) ──────────────────
+interface CompletionMsg { occ: Occurrence; completion: NewCompletion }
+interface FlagMsg { stamp: number; at: string; label: string; symptom: Symptom; photoUrl: string; voice: VoiceNote | null; added: Occurrence[] }
+interface OverrideMsg { alertId: string; label: string; at: string }
+
+/** The operator's own day, kept on the phone so closing the app loses nothing. */
+const PHONE_KEY = "phone";
+interface PhoneState {
+  day: string;
+  done: Record<string, { c: NewCompletion; outboxId: string }>;
+  extraTasks: Occurrence[];
+  lastScan: { label: string; at: string } | null;
+  overrides: Record<string, Override>;
+}
+const upsert = <T extends { id: string }>(list: T[], item: T) => [item, ...list.filter((x) => x.id !== item.id)];
+const transcriptOf = (v: VoiceNote): DemoInboxItem["transcript"] => (v.transcript.status === "done"
+  ? { status: "done", original: v.transcript.text, english: v.transcript.language === "en" ? v.transcript.text : undefined }
+  : { status: "pending" });
+/** Demo stand-in for the network round trip. */
+const NETWORK_MS = 300;
 
 /** In-memory demo state so dashboard actions visibly work. Replaced by API calls (TanStack Query) later. */
 function useDemoState() {
@@ -40,17 +66,106 @@ function useDemoState() {
   /** CDD advice on systems past their support period (view-only for CDD, so advice is all they can give). */
   const [advisories, setAdvisories] = useState<{ systemId: string; by: string; text: string; at: string }[]>([]);
   const [log, setLog] = useState<string[]>([]);
-  // Operator side (demo operator, KA-DEMO-0001)
+  // Operator side (demo operator, KA-DEMO-0001): kept on the phone (IndexedDB)
+  const [ready, setReady] = useState(false);
   const [tasks, setTasks] = useState<Occurrence[]>(OPERATOR_TASKS);
-  const [completions, setCompletions] = useState<Record<string, Completion>>({});
+  const [done, setDone] = useState<PhoneState["done"]>({});
   const [lastScan, setLastScan] = useState<{ label: string; at: string } | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   /** Supervisor's decision on an operator completion (by occurrence id), shown in the operator's "My work". */
   const [decisions, setDecisions] = useState<Record<string, { status: "approved" | "returned"; comment?: string }>>({});
   const note = (s: string) => setLog((l) => [s, ...l].slice(0, 5));
+  const outbox = useOutbox();
+
+  // Demo server: what the supervisor side receives once an outbox item is sent. Repeats are ignored (same ids).
+  const receive = (item: OutboxItem) => {
+    if (item.kind === "completion") {
+      const { occ, completion: c } = item.payload as CompletionMsg;
+      const t = anyTask(occ.taskCode);
+      setReview((r) => upsert<DemoReview>(r, {
+        id: `r-${occ.id}`, systemId: OPERATOR_SYSTEM_ID, module: occ.label, moduleCode: occ.label.split("-")[0]!,
+        task: t?.name.en ?? occ.taskCode, referenceKey: t?.steps.find((x) => x.mediaKey)?.mediaKey ?? "SAFETY",
+        operator: OPERATOR, completedAt: c.at, readings: c.readings,
+        photos: c.photos.map((p) => (p.label === "before" ? "before" : p.label === "after" ? "after" : "single")),
+        photoUrls: c.photos.map((p) => p.dataUrl),
+        voiceNote: c.voiceNote ? { url: c.voiceNote.dataUrl, seconds: c.voiceNote.seconds, transcript: c.voiceNote.transcript.text ?? null } : undefined,
+        flags: { placardOverride: "override" in c.scan, mediaPending: false },
+      }));
+      // A voice-note also goes to the supervisor's inbox (design doc "Inbox": voice-notes and problem flags).
+      const v = c.voiceNote;
+      if (v) {
+        setInbox((i) => upsert<DemoInboxItem>(i, {
+          id: `i-${occ.id}`, systemId: OPERATOR_SYSTEM_ID, kind: "voice_note", module: occ.label, operator: OPERATOR, at: c.at,
+          task: t?.name.en, audioUrl: v.dataUrl, seconds: v.seconds, transcript: transcriptOf(v), replies: [], resolved: false,
+        }));
+      }
+    } else if (item.kind === "flag") {
+      const f = item.payload as FlagMsg;
+      const site = siteOf(OPERATOR_SYSTEM_ID);
+      const symptom = SYMPTOM_LABEL[f.symptom];
+      setAlerts((a) => upsert<DemoAlert>(a, { id: `a-flag-${f.stamp}`, systemId: OPERATOR_SYSTEM_ID, kind: "problem", technical: false,
+        title: `Problem flagged — ${symptom} at ${f.label}`,
+        detail: `${OPERATOR} flagged "${symptom}" at ${site} ${f.label}. ${f.added.length ? `${f.added.length} emergency tasks added for today.` : "No tasks added; see the photo and voice-note in the inbox."}`,
+        at: f.at, resolved: false }));
+      setInbox((i) => upsert<DemoInboxItem>(i, {
+        id: `i-flag-${f.stamp}`, systemId: OPERATOR_SYSTEM_ID, kind: "problem_flag", module: f.label, operator: OPERATOR, at: f.at,
+        symptom, photoUrl: f.photoUrl, audioUrl: f.voice?.dataUrl, seconds: f.voice?.seconds,
+        raised: f.added.map((b) => `${anyTask(b.taskCode)?.name.en ?? b.taskCode} · ${b.label}`),
+        noVoice: !f.voice, transcript: f.voice ? transcriptOf(f.voice) : { status: "done" }, replies: [], resolved: false,
+      }));
+    } else {
+      const o = item.payload as OverrideMsg;
+      setAlerts((a) => upsert<DemoAlert>(a, { id: o.alertId, systemId: OPERATOR_SYSTEM_ID, kind: "placard_override", technical: false, placardLabel: o.label,
+        title: `Placard override requested — ${o.label}`, detail: `${OPERATOR} could not scan the placard at ${siteOf(OPERATOR_SYSTEM_ID)}. Photo of the module attached.`, at: o.at, resolved: false }));
+    }
+  };
+
+  // Open: read the phone's saved day and outbox, then start sending.
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      await loadOutbox();
+      const phone = await idbGet<PhoneState>(PHONE_KEY).catch(() => undefined);
+      if (!live) return;
+      const day = today();
+      const saved = phone?.day === day ? phone : undefined;
+      // The outbox is the record of what was done: rebuild today's work from it too, in case the app closed mid-save.
+      const items = outboxItems().filter((i) => i.at.slice(0, 10) === day);
+      const fromOutbox: PhoneState["done"] = {};
+      for (const i of items) if (i.kind === "completion") { const m = i.payload as CompletionMsg; fromOutbox[m.occ.id] = { c: m.completion, outboxId: i.id }; }
+      const flagged = items.flatMap((i) => (i.kind === "flag" ? (i.payload as FlagMsg).added : []));
+      const extra = [...(saved?.extraTasks ?? []), ...flagged.filter((o) => !saved?.extraTasks.some((x) => x.id === o.id))];
+      setDone({ ...fromOutbox, ...saved?.done });
+      setTasks([...OPERATOR_TASKS, ...extra]);
+      if (saved) { setLastScan(saved.lastScan); setOverrides(saved.overrides); }
+      for (const i of outboxItems()) if (i.sentAt) receive(i); // the demo server forgets on reload; the real one does not
+      setTransport(async (item) => {
+        if (!navigator.onLine) throw new Error("offline");
+        await new Promise((r) => setTimeout(r, NETWORK_MS));
+        if (!navigator.onLine) throw new Error("offline");
+        receive(item);
+      });
+      setReady(true);
+      askToKeepStorage();
+      startSync();
+    })();
+    return () => { live = false; };
+  }, []); // once: receive only uses state setters
+
+  // Keep the operator's day on the phone.
+  useEffect(() => {
+    if (!ready) return;
+    const state: PhoneState = { day: today(), done, extraTasks: tasks.filter((t) => !OPERATOR_TASKS.some((o) => o.id === t.id)), lastScan, overrides };
+    void idbSet(PHONE_KEY, state).catch(() => undefined);
+  }, [ready, done, tasks, lastScan, overrides]);
+
+  const completions = useMemo(() => {
+    const sent = new Set(outbox.items.filter((i) => i.sentAt).map((i) => i.id));
+    return Object.fromEntries(Object.entries(done).map(([id, d]) => [id, { ...d.c, sent: sent.has(d.outboxId) }])) as Record<string, Completion>;
+  }, [done, outbox.items]);
 
   return useMemo(() => ({
-    review, inbox, alerts, overdue, proposals, log, reports, longTasks, advisories,
+    ready, review, inbox, alerts, overdue, proposals, log, reports, longTasks, advisories,
     tasks, completions, lastScan, overrides,
     /** Everything the operator did or missed: today's completions first, then the last 30 days. */
     workLog(): WorkEntry[] {
@@ -72,73 +187,37 @@ function useDemoState() {
       const o = overrides[label];
       return lastScan?.label === label || (o?.status === "approved" && o.day === today());
     },
-    completeTask(occ: Occurrence, c: Completion) {
-      setCompletions((m) => ({ ...m, [occ.id]: c }));
-      const t = anyTask(occ.taskCode);
-      const item: DemoReview = {
-        id: `r-${occ.id}`, systemId: OPERATOR_SYSTEM_ID, module: occ.label, moduleCode: occ.label.split("-")[0]!,
-        task: t?.name.en ?? occ.taskCode, referenceKey: t?.steps.find((x) => x.mediaKey)?.mediaKey ?? "SAFETY",
-        operator: "Demo Operator", completedAt: c.at, readings: c.readings,
-        photos: c.photos.map((p) => (p.label === "before" ? "before" : p.label === "after" ? "after" : "single")),
-        photoUrls: c.photos.map((p) => p.dataUrl),
-        voiceNote: c.voiceNote ? { url: c.voiceNote.dataUrl, seconds: c.voiceNote.seconds, transcript: c.voiceNote.transcript.text ?? null } : undefined,
-        flags: { placardOverride: "override" in c.scan, mediaPending: !c.sent },
-      };
-      setReview((r) => [item, ...r]);
-      // A voice-note also goes to the supervisor's inbox (design doc "Inbox": voice-notes and problem flags).
-      const v = c.voiceNote;
-      if (v) {
-        setInbox((i) => [{
-          id: `i-${occ.id}`, systemId: OPERATOR_SYSTEM_ID, kind: "voice_note", module: occ.label, operator: "Demo Operator", at: c.at,
-          task: t?.name.en, audioUrl: v.dataUrl, seconds: v.seconds,
-          transcript: v.transcript.status === "done"
-            ? { status: "done", original: v.transcript.text, english: v.transcript.language === "en" ? v.transcript.text : undefined }
-            : { status: "pending" },
-          replies: [], resolved: false,
-        }, ...i.filter((x) => x.id !== `i-${occ.id}`)]);
-      }
+    /** Saves the completion on the phone (resolves once saved); it is sent when there is a network. */
+    completeTask(occ: Occurrence, c: NewCompletion): Promise<void> {
+      const outboxId = `c-${occ.id}-${c.at}`;
+      setDone((m) => ({ ...m, [occ.id]: { c, outboxId } }));
+      return enqueue<CompletionMsg>("completion", outboxId, { occ, completion: c });
     },
     /** Operator could not scan: ask the supervisor for a one-day override; a "replace placard" task is raised. */
-    requestOverride(label: string) {
-      const id = `a-ovr-${label}-${Date.now()}`;
-      const site = SYSTEMS.find((x) => x.id === OPERATOR_SYSTEM_ID)!.siteCode;
-      setAlerts((a) => [{ id, systemId: OPERATOR_SYSTEM_ID, kind: "placard_override", technical: false, placardLabel: label,
-        title: `Placard override requested — ${label}`, detail: `Demo Operator could not scan the placard at ${site}. Photo of the module attached.`, at: new Date().toISOString(), resolved: false }, ...a]);
-      setOverrides((o) => ({ ...o, [label]: { status: "pending", alertId: id, day: today() } }));
-      setTasks((t) => (t.some((x) => x.taskCode === "SYS_REPLACE_PLACARD" && x.label === "SITE-1" && x.id.endsWith(label)) ? t
+    requestOverride(label: string): Promise<void> {
+      const at = new Date().toISOString();
+      const alertId = `a-ovr-${label}-${Date.now()}`;
+      setOverrides((o) => ({ ...o, [label]: { status: "pending", alertId, day: today() } }));
+      setTasks((t) => (t.some((x) => x.id === `o-placard-${label}`) ? t
         : [...t, { id: `o-placard-${label}`, taskCode: "SYS_REPLACE_PLACARD", label: "SITE-1", dueDate: today() }]));
+      return enqueue<OverrideMsg>("override", alertId, { alertId, label, at });
     },
     /**
-     * Flag a problem (design doc "Flag a problem"): the emergency bundle is added to today's tasks,
-     * the supervisor gets an alert and an inbox item with the photo and voice-note.
+     * Flag a problem (design doc "Flag a problem"): the emergency bundle is added to today's tasks on the phone
+     * straight away (no network needed); the supervisor's alert and inbox item go through the outbox.
      */
-    flagProblem(f: { label: string; symptom: Symptom; photoUrl: string; voice: VoiceNote | null }): { added: { taskCode: string; label: string }[]; alreadyOpen: number } {
+    flagProblem(f: { label: string; symptom: Symptom; photoUrl: string; voice: VoiceNote | null }): { added: { taskCode: string; label: string }[]; alreadyOpen: number; outboxId: string; saved: Promise<void> } {
       const playbook = PLAYBOOKS.find((p) => p.symptom === f.symptom)!;
       const train = (TRAINS[OPERATOR_SYSTEM_ID] ?? []).map((m) => ({ label: m.label, code: m.code }));
       const bundle = expandPlaybook({ playbook, train, flaggedLabel: f.label, tasks: SEED_TASKS, moduleTypes: MODULE_TYPES });
-      const at = new Date().toISOString();
       const open = new Set(tasks.filter((o) => !completions[o.id] && o.dueDate <= today()).map((o) => `${o.taskCode}|${o.label}`));
       const added = bundle.filter((b) => !open.has(`${b.taskCode}|${b.label}`));
       const stamp = Date.now();
-      setTasks((t) => [...t, ...added.map((b, n): Occurrence => ({ id: `e${stamp}-${n}`, taskCode: b.taskCode, label: b.label, dueDate: today(), origin: "emergency" }))]);
-      const site = SYSTEMS.find((x) => x.id === OPERATOR_SYSTEM_ID)!.siteCode;
-      const symptom = SYMPTOM_LABEL[f.symptom];
-      const raised = added.map((b) => `${anyTask(b.taskCode)?.name.en ?? b.taskCode} · ${b.label}`);
-      setAlerts((a) => [{ id: `a-flag-${stamp}`, systemId: OPERATOR_SYSTEM_ID, kind: "problem", technical: false,
-        title: `Problem flagged — ${symptom} at ${f.label}`,
-        detail: `Demo Operator flagged "${symptom}" at ${site} ${f.label}. ${added.length ? `${added.length} emergency tasks added for today.` : "No tasks added; see the photo and voice-note in the inbox."}`,
-        at, resolved: false }, ...a]);
-      setInbox((i) => [{
-        id: `i-flag-${stamp}`, systemId: OPERATOR_SYSTEM_ID, kind: "problem_flag", module: f.label, operator: "Demo Operator", at,
-        symptom, photoUrl: f.photoUrl, audioUrl: f.voice?.dataUrl, seconds: f.voice?.seconds, raised,
-        noVoice: !f.voice,
-        transcript: !f.voice ? { status: "done" }
-          : f.voice.transcript.status === "done"
-            ? { status: "done", original: f.voice.transcript.text, english: f.voice.transcript.language === "en" ? f.voice.transcript.text : undefined }
-            : { status: "pending" },
-        replies: [], resolved: false,
-      }, ...i]);
-      return { added, alreadyOpen: bundle.length - added.length };
+      const occs = added.map((b, n): Occurrence => ({ id: `e${stamp}-${n}`, taskCode: b.taskCode, label: b.label, dueDate: today(), origin: "emergency" }));
+      setTasks((t) => [...t, ...occs]);
+      const outboxId = `f-${stamp}`;
+      const saved = enqueue<FlagMsg>("flag", outboxId, { stamp, at: new Date().toISOString(), label: f.label, symptom: f.symptom, photoUrl: f.photoUrl, voice: f.voice, added: occs });
+      return { added, alreadyOpen: bundle.length - added.length, outboxId, saved };
     },
     decideReview(id: string, decision: "accept" | "return", comment: string | undefined, by: string) {
       const it = review.find((x) => x.id === id);
@@ -244,14 +323,16 @@ function useDemoState() {
       if (p) addAudit({ actor: by, action: approve ? "Approved catalogue change" : "Rejected catalogue change", entity: `Task: ${p.task}`, reason: p.change });
       note(approve ? "Catalogue change approved" : "Catalogue change rejected");
     },
-  }), [review, inbox, alerts, overdue, proposals, log, reports, longTasks, advisories, tasks, completions, lastScan, overrides, decisions]);
+  }), [ready, review, inbox, alerts, overdue, proposals, log, reports, longTasks, advisories, tasks, completions, lastScan, overrides, decisions]);
 }
 
 type DemoApi = ReturnType<typeof useDemoState>;
 const Ctx = createContext<DemoApi | null>(null);
 
 export function DemoProvider({ children }: { children: ReactNode }) {
-  return <Ctx.Provider value={useDemoState()}>{children}</Ctx.Provider>;
+  const api = useDemoState();
+  // Wait for the phone's saved work (a few milliseconds) so no screen shows a done task as still to do.
+  return api.ready ? <Ctx.Provider value={api}>{children}</Ctx.Provider> : null;
 }
 
 export function useDemo() {

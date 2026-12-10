@@ -6,6 +6,7 @@ import { Banner, Button, Icon, type IconName } from "../../ui";
 import { SYSTEMS, TRAINS } from "../../demo/data";
 import { OPERATOR_SYSTEM_ID, anyTask } from "../../demo/operator";
 import { useDemo } from "../../demo/store";
+import { useOutbox } from "../../offline/outbox";
 import { MODULES, REFERENCE_PICTURES, referenceUrl } from "../../reference/library";
 import { PhotoCapture } from "../placards/Camera";
 import { VoiceRecorder, type VoiceNote } from "./VoiceNote";
@@ -35,7 +36,9 @@ export function FlagPage() {
   const [symptom, setSymptom] = useState<Symptom | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [voice, setVoice] = useState<VoiceNote | null>(null);
-  const [sent, setSent] = useState<{ added: { taskCode: string; label: string }[]; alreadyOpen: number } | null>(null);
+  const [sent, setSent] = useState<{ added: { taskCode: string; label: string }[]; alreadyOpen: number; outboxId: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const outbox = useOutbox();
   const reset = () => { setLabel(null); setSymptom(null); setPhoto(null); setVoice(null); setSent(null); };
   const modules = [...(TRAINS[OPERATOR_SYSTEM_ID] ?? []).map((m) => m.label), "SITE-1"];
 
@@ -49,10 +52,11 @@ export function FlagPage() {
 
   // Sent
   if (sent) {
+    const delivered = outbox.items.some((i) => i.id === sent.outboxId && i.sentAt);
     return (
       <div className="stack">
-        <div className="op-done"><Icon name="check" size={40} /><strong>Sent to your supervisor</strong>
-          <span className="small muted">{navigator.onLine ? "They can see it now." : "Saved on the phone; it is sent when the network returns."}</span></div>
+        <div className="op-done" role="status"><Icon name="check" size={40} /><strong>{delivered ? "Sent to your supervisor" : "Saved on phone"}</strong>
+          <span className="small muted">{delivered ? "They can see it now." : navigator.onLine ? "Sending now…" : "It is sent to your supervisor automatically when the network returns."}</span></div>
         {sent.added.length > 0 ? (
           <div className="stack-sm">
             <h2>{sent.added.length} {sent.added.length === 1 ? "task was" : "tasks were"} added to Today</h2>
@@ -119,7 +123,12 @@ export function FlagPage() {
 
   // 4. Voice-note and send
   const playbook = PLAYBOOKS.find((p) => p.symptom === symptom)!;
-  const send = () => setSent(demo.flagProblem({ label, symptom, photoUrl: photo, voice }));
+  const send = async () => {
+    setSaving(true);
+    const r = demo.flagProblem({ label, symptom, photoUrl: photo, voice });
+    try { await r.saved; } finally { setSaving(false); }
+    setSent(r);
+  };
   return (
     <div className="stack">
       {head(4, "Say what you see", () => setPhoto(null))}
@@ -127,7 +136,7 @@ export function FlagPage() {
       <img className="op-photo op-photo--small" src={photo} alt="Your photo of the problem" />
       <VoiceRecorder value={voice} onChange={setVoice} />
       {symptom === "other" && !voice && <p className="small muted">For "Something else", a voice-note helps your supervisor understand.</p>}
-      <Button size="lg" block icon="flag" onClick={send}>Send to supervisor</Button>
+      <Button size="lg" block icon="flag" disabled={saving} onClick={() => void send()}>{saving ? "Saving…" : "Send to supervisor"}</Button>
     </div>
   );
 }

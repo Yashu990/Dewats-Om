@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { Badge, Icon, type IconName } from "../ui";
 import { useSession } from "../features/auth/session";
 import { navFor } from "../features/staff/access";
+import { useOutbox } from "../offline/outbox";
 import "./layouts.css";
 
 export function useOnline() {
@@ -21,6 +22,19 @@ export function useOnline() {
 function OfflineBadge() {
   const { t } = useTranslation();
   return useOnline() ? null : <Badge tone="warning"><Icon name="wifiOff" size={14} />{t("common.offline")}</Badge>;
+}
+
+/**
+ * Operator's outbox: how much work is on the phone and not yet with the server.
+ * If the phone refused to save, say so plainly: closing the app would lose that work.
+ */
+function SyncBadge() {
+  const online = useOnline();
+  const { pending, saveFailed } = useOutbox();
+  if (saveFailed) return <Badge tone="error"><Icon name="alert" size={14} />Phone storage full: keep the app open until your work is sent</Badge>;
+  if (!pending) return null;
+  const what = pending === 1 ? "1 item" : `${pending} items`;
+  return <Badge tone="warning"><Icon name="history" size={14} />{online ? `Sending ${what}…` : `${what} waiting to send`}</Badge>;
 }
 
 /** Pages that use the full width on a computer; task screens stay a narrow, phone-sized column. */
@@ -65,10 +79,10 @@ export function OperatorLayout() {
       </aside>
       <header className="op__bar">
         <span className="op__brand"><img src="/brand/dewats-om-logo.png" alt={t("app.name")} width={84} height={34} /></span>
-        <OfflineBadge />
+        <span className="op__badges" role="status"><OfflineBadge /><SyncBadge /></span>
       </header>
       <main className={`op__main${wide ? " op__main--wide" : ""}`}>
-        <div className="op__offline"><OfflineBadge /></div>
+        <div className="op__offline" role="status"><OfflineBadge /><SyncBadge /></div>
         <Outlet />
       </main>
       <nav className="op__tabs" aria-label="Main">

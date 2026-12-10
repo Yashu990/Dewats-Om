@@ -5,7 +5,8 @@ import { Badge, Banner, Button, Card, Chip, EmptyState, Icon } from "../../ui";
 import { PPE_LABEL } from "../../catalogue/catalogue";
 import { SYSTEMS } from "../../demo/data";
 import { CHAMBERS, OPERATOR_SYSTEM_ID, anyTask, byPriority, urgency, type Occurrence } from "../../demo/operator";
-import { useDemo, type Completion } from "../../demo/store";
+import { useDemo, type NewCompletion } from "../../demo/store";
+import { useOutbox } from "../../offline/outbox";
 import { MODULES, REFERENCE_PICTURES, referenceUrl } from "../../reference/library";
 import { PhotoCapture, QrScanner, type Photo } from "../placards/Camera";
 import { checkScan, placardsFor, PLACARDS } from "../placards/placards";
@@ -182,6 +183,7 @@ export function CantScanPage() {
   const [label, setLabel] = useState(given ?? "");
   const [photo, setPhoto] = useState<Photo | null>(null);
   const ovr = label ? demo.overrides[label] : undefined;
+  const outbox = useOutbox();
   return (
     <div className="stack">
       <div><Button variant="ghost" size="sm" icon="back" onClick={() => navigate(-1)}>Back</Button></div>
@@ -199,12 +201,12 @@ export function CantScanPage() {
           <Link to={`/module/${label}`} className="btn btn--primary btn--lg btn--block">Open {label}</Link>
         </>
       ) : ovr?.status === "pending" ? (
-        <Banner>Waiting for your supervisor to approve the override for {label}. You will be able to continue once it is approved.</Banner>
+        <Banner>{outbox.items.some((i) => i.id === ovr.alertId && !i.sentAt) ? `Request saved on the phone. It is sent to your supervisor when the network returns; you can continue once they approve the override for ${label}.` : `Waiting for your supervisor to approve the override for ${label}. You will be able to continue once it is approved.`}</Banner>
       ) : label ? (
         photo ? (
           <>
             <img className="op-photo" src={photo.dataUrl} alt={`Photo of ${label}`} />
-            <Button size="lg" block icon="alert" onClick={() => demo.requestOverride(label)}>Ask supervisor for override</Button>
+            <Button size="lg" block icon="alert" onClick={() => void demo.requestOverride(label)}>Ask supervisor for override</Button>
             <Button variant="ghost" block onClick={() => setPhoto(null)}>Retake photo</Button>
           </>
         ) : <PhotoCapture label={`Take photo of ${label}`} onPhoto={setPhoto} />
@@ -230,6 +232,7 @@ export function TaskRunPage() {
   const [messages, setMessages] = useState<string[]>([]);
   const [voice, setVoice] = useState<VoiceNote | null>(null);
   const [retakeBefore, setRetakeBefore] = useState(false);
+  const [saving, setSaving] = useState(false);
   if (!occ || !t) return <EmptyState icon="today" title="Task not found" />;
 
   const done = demo.completions[occ.id];
@@ -324,16 +327,16 @@ export function TaskRunPage() {
     const readingsDone = t.readings.every((r) => isFilled(r, values[r.code], chambers));
     const photoLabel = t.evidence.photo === "before_after" ? "after" : t.evidence.photo === "service_report" ? "service report" : "photo";
     const hasPhoto = photos.some((p) => p.label === photoLabel);
-    const submit = () => {
+    const submit = async () => {
       const readings = t.readings.map((r) => readingText(r, values[r.code], chambers));
       const msgs = ruleMessages(t, values);
-      const c: Completion = {
+      const c: NewCompletion = {
         at: new Date().toISOString(), readings, photos,
         scan: demo.lastScan?.label === occ.label ? demo.lastScan : { override: true },
-        sent: navigator.onLine,
         voiceNote: voice ?? undefined,
       };
-      demo.completeTask(occ, c);
+      setSaving(true);
+      try { await demo.completeTask(occ, c); } finally { setSaving(false); }
       setMessages(msgs);
       setStage("done");
     };
@@ -370,7 +373,7 @@ export function TaskRunPage() {
           const missing = [!readingsDone && "readings", beforeAfter && !photos.some((p) => p.label === "before") && "before photo", !hasPhoto && (photoLabel === "photo" ? "photo" : `${photoLabel} photo`)].filter(Boolean);
           return missing.length > 0 && <p className="small muted">To submit, add: {missing.join(", ")}.</p>;
         })()}
-        <Button size="lg" block icon="check" disabled={!readingsDone || !hasPhoto || (beforeAfter && !photos.some((p) => p.label === "before"))} onClick={submit}>Submit</Button>
+        <Button size="lg" block icon="check" disabled={saving || !readingsDone || !hasPhoto || (beforeAfter && !photos.some((p) => p.label === "before"))} onClick={() => void submit()}>{saving ? "Saving…" : "Submit"}</Button>
       </div>
     );
   }
@@ -380,8 +383,8 @@ export function TaskRunPage() {
   return (
     <div className="stack">
       <Header t={t} occ={occ} />
-      <div className="op-done"><Icon name="check" size={40} /><strong>{c?.sent ? "Sent" : "Saved on phone"}</strong>
-        <span className="small muted">{c?.sent ? "Your supervisor can see it now." : "It will be sent automatically when the network returns."}</span></div>
+      <div className="op-done" role="status"><Icon name="check" size={40} /><strong>{c?.sent ? "Sent" : "Saved on phone"}</strong>
+        <span className="small muted">{c?.sent ? "Your supervisor can see it now." : navigator.onLine ? "Sending now…" : "It will be sent automatically when the network returns."}</span></div>
       {messages.map((m) => <Banner key={m}>{m}</Banner>)}
       <Link to="/today" className="btn btn--primary btn--lg btn--block">Back to Today</Link>
     </div>
