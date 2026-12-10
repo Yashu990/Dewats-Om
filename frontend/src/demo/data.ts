@@ -233,10 +233,33 @@ export const REVIEW: DemoReview[] = [
 ];
 
 // ── Lab reports ─────────────────────────────────────────────────
-export const REPORTS = [
-  { id: "lr1", systemId: "s1", lab: "State Pollution Control Board lab", sampleDate: dateAgo(40), period: "Jul–Sep", points: ["Raw inlet", "PGF outlet", "After UV"], uploadedBy: "Demo Supervisor" },
-  { id: "lr2", systemId: "s4", lab: "District water testing lab", sampleDate: dateAgo(20), period: "Q3", points: ["Raw inlet", "PGF outlet"], uploadedBy: "Lakshmi P." },
-  { id: "lr3", systemId: "s5", lab: "NABL-accredited private lab", sampleDate: dateAgo(75), period: "Jun–Aug", points: ["Raw inlet", "After sand", "After carbon", "After UV"], uploadedBy: "Anand R." },
+/** Parameters a lab report may carry (design doc: optional parameter values). Shown as entered, never scored. */
+export const REPORT_PARAMS = [
+  { key: "ph", label: "pH", unit: "" },
+  { key: "bod", label: "BOD", unit: "mg/L" },
+  { key: "cod", label: "COD", unit: "mg/L" },
+  { key: "tss", label: "TSS", unit: "mg/L" },
+] as const;
+export type ReportParam = (typeof REPORT_PARAMS)[number]["key"];
+/** Sampling points offered at upload (design doc: raw inlet, PGF outlet, and after sand, carbon and UV where present). */
+export const SAMPLING_POINTS = ["Raw inlet", "PGF outlet", "After sand", "After carbon", "After UV"] as const;
+
+export interface LabReport {
+  id: string; systemId: string; lab: string; sampleDate: string; period: string; points: string[]; uploadedBy: string;
+  uploadedAt?: string;
+  /** Values per sampling point, as typed from the report. */
+  values?: Record<string, Partial<Record<ReportParam, string>>>;
+  /** The uploaded PDF or photo. Demo seed reports have none. */
+  file?: { url: string; name: string; type: string };
+  demo?: boolean;
+}
+
+export const REPORTS: LabReport[] = [
+  { id: "lr1", systemId: "s1", lab: "State Pollution Control Board lab", sampleDate: dateAgo(40), period: "Jul–Sep", points: ["Raw inlet", "PGF outlet", "After UV"], uploadedBy: "Demo Supervisor", demo: true,
+    values: { "Raw inlet": { ph: "7.4", bod: "210", cod: "420", tss: "180" }, "PGF outlet": { ph: "7.2", bod: "28", cod: "85", tss: "24" }, "After UV": { ph: "7.2", bod: "26", cod: "80", tss: "20" } } },
+  { id: "lr2", systemId: "s4", lab: "District water testing lab", sampleDate: dateAgo(20), period: "Q3", points: ["Raw inlet", "PGF outlet"], uploadedBy: "Lakshmi P.", demo: true,
+    values: { "Raw inlet": { ph: "7.1", bod: "180", cod: "360" }, "PGF outlet": { ph: "7.0", bod: "32", cod: "96" } } },
+  { id: "lr3", systemId: "s5", lab: "NABL-accredited private lab", sampleDate: dateAgo(75), period: "Jun–Aug", points: ["Raw inlet", "After sand", "After carbon", "After UV"], uploadedBy: "Anand R.", demo: true },
 ];
 
 // ── Long-interval maintenance (Engineer planning; 30-day lead reminder) ─

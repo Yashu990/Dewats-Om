@@ -1,8 +1,9 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { expandPlaybook, SYMPTOM_LABEL, type Symptom } from "@dewats/contracts";
 import { MODULE_TYPES, PLAYBOOKS, SEED_TASKS } from "@dewats/contracts/seed";
-import { ALERTS, INBOX, OVERDUE, PROPOSALS, REVIEW, SYSTEMS, TRAINS, daysAgo, type DemoReview } from "./data";
+import { ALERTS, INBOX, OVERDUE, PROPOSALS, REPORTS, REVIEW, SYSTEMS, TRAINS, daysAgo, type DemoReview, type LabReport } from "./data";
 import type { VoiceNote } from "../features/operator/VoiceNote";
+import { addAudit } from "./people";
 import { OPERATOR_HISTORY, OPERATOR_SYSTEM_ID, OPERATOR_TASKS, anyTask, type Occurrence, type WorkEntry } from "./operator";
 
 /** What the operator captured for one task (design doc "Completion"). */
@@ -27,6 +28,7 @@ function useDemoState() {
   const [alerts, setAlerts] = useState(ALERTS);
   const [overdue, setOverdue] = useState(OVERDUE);
   const [proposals, setProposals] = useState(PROPOSALS);
+  const [reports, setReports] = useState<LabReport[]>(REPORTS);
   const [log, setLog] = useState<string[]>([]);
   // Operator side (demo operator, KA-DEMO-0001)
   const [tasks, setTasks] = useState<Occurrence[]>(OPERATOR_TASKS);
@@ -38,7 +40,7 @@ function useDemoState() {
   const note = (s: string) => setLog((l) => [s, ...l].slice(0, 5));
 
   return useMemo(() => ({
-    review, inbox, alerts, overdue, proposals, log,
+    review, inbox, alerts, overdue, proposals, log, reports,
     tasks, completions, lastScan, overrides,
     /** Everything the operator did or missed: today's completions first, then the last 30 days. */
     workLog(): WorkEntry[] {
@@ -158,11 +160,22 @@ function useDemoState() {
       setOverdue((o) => o.filter((x) => x.id !== id));
       note(`Task reassigned to ${to}`);
     },
-    decideProposal(id: string, approve: boolean) {
-      setProposals((p) => p.filter((x) => x.id !== id));
+    /** Store and display only: a report is never scored and never linked to an operator's task. */
+    uploadReport(r: Omit<LabReport, "id" | "uploadedAt">): LabReport {
+      const report: LabReport = { ...r, id: `lr${Date.now()}`, uploadedAt: new Date().toISOString() };
+      setReports((rs) => [report, ...rs]);
+      const site = SYSTEMS.find((x) => x.id === r.systemId)?.siteCode ?? r.systemId;
+      addAudit({ actor: r.uploadedBy, action: "Uploaded lab report", entity: `${site} · ${r.lab} · sampled ${r.sampleDate}`, reason: r.points.join(", ") });
+      note("Lab report uploaded");
+      return report;
+    },
+    decideProposal(id: string, approve: boolean, by = "CDD Admin") {
+      const p = proposals.find((x) => x.id === id);
+      setProposals((ps) => ps.filter((x) => x.id !== id));
+      if (p) addAudit({ actor: by, action: approve ? "Approved catalogue change" : "Rejected catalogue change", entity: `Task: ${p.task}`, reason: p.change });
       note(approve ? "Catalogue change approved" : "Catalogue change rejected");
     },
-  }), [review, inbox, alerts, overdue, proposals, log, tasks, completions, lastScan, overrides, decisions]);
+  }), [review, inbox, alerts, overdue, proposals, log, reports, tasks, completions, lastScan, overrides, decisions]);
 }
 
 type DemoApi = ReturnType<typeof useDemoState>;

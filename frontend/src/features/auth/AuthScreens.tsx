@@ -44,7 +44,7 @@ export function SignIn() {
     setError(null);
     try { await fn(); } catch (e) {
       const c = e instanceof AuthError ? e.code : "";
-      setError(c === "unknown_phone" ? t("auth.unknownPhone") : c === "wrong_code" ? t("auth.wrongCode") : String(e));
+      setError(c === "unknown_phone" ? t("auth.unknownPhone") : c === "no_access" ? t("auth.noAccess") : c === "wrong_code" ? t("auth.wrongCode") : String(e));
     } finally { setBusy(false); }
   };
 

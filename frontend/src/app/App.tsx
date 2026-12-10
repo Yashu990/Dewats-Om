@@ -18,7 +18,7 @@ import { WalkthroughPage } from "../features/onboarding/WalkthroughPage";
 import { DashboardPage } from "../features/staff/dashboards";
 import {
   AlertsPage, AuditPage, CataloguePage, EscalationsPage, InboxPage, MaintenancePage,
-  ReportsPage, ReviewPage, SettingsPage, SystemDetailPage, SystemsPage, UsersPage,
+  ReportDetailPage, ReportsPage, ReviewPage, SettingsPage, SystemDetailPage, SystemsPage, UsersPage,
 } from "../features/staff/pages";
 import { navFor } from "../features/staff/access";
 import { OperatorLayout, StaffLayout } from "./layouts";
@@ -87,6 +87,7 @@ export function App() {
             <Route path="/systems/:id" element={<SystemDetailPage />} />
             <Route path="/systems/:id/placards" element={<PlacardPrintPage />} />
             <Route path="/systems/:id/walkthrough" element={<WalkthroughPage />} />
+            {navFor(user!.role).some((n) => n.to === "/reports") && <Route path="/reports/:id" element={<ReportDetailPage />} />}
             {/* Only the screens in this role's menu are routed; anything else goes to the dashboard. */}
             {navFor(user!.role).filter((n) => n.to in STAFF_PAGES).map((n) => <Route key={n.to} path={n.to} element={STAFF_PAGES[n.to]} />)}
             {shared}

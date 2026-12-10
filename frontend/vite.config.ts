@@ -14,6 +14,7 @@ export default defineConfig({
         name: "DEWATS O&M Monitoring",
         short_name: "DEWATS O&M",
         description: "Operation and maintenance tasks, reference pictures and escalations for DEWATS and greywater systems",
+        id: "/",
         start_url: "/",
         display: "standalone",
         orientation: "portrait",

@@ -1,12 +1,14 @@
 import { CONFIG_DEFAULTS, grantFor, type Capability, type Role } from "@dewats/contracts";
-import { Fragment, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { Fragment, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { Badge, Banner, Button, Card, Chip, EmptyState, Icon } from "../../ui";
 import {
-  AUDIT, JURISDICTION_LABEL, LONG_TASKS, REPORTS, SYSTEMS, TIER_FROM, TRAINS, USERS, WHATSAPP_TEMPLATES, systemsFor,
+  JURISDICTION_LABEL, LONG_TASKS, REPORT_PARAMS, SAMPLING_POINTS, SYSTEMS, TIER_FROM, TRAINS, WHATSAPP_TEMPLATES, systemsFor,
+  type DemoSystem, type LabReport, type ReportParam,
 } from "../../demo/data";
 import { useDemo } from "../../demo/store";
 import { registrationFor } from "../../demo/registry";
+import { PeopleError, ROLE_LABEL, addPerson, resetPin, setAccess, showPhone, useAudit, usePeople, type Person } from "../../demo/people";
 import { CATALOGUE_TASKS } from "../../catalogue/catalogue";
 import { ModuleTaxonomy, TaskTable } from "../catalogue/components";
 import { MODULES, REFERENCE_PICTURES, referenceUrl } from "../../reference/library";
@@ -60,12 +62,13 @@ export function SystemDetailPage() {
   const { id = "" } = useParams();
   const role = useRole();
   const can = useCan();
+  const demo = useDemo();
   const s = SYSTEMS.find((x) => x.id === id && systemsFor(role).includes(x));
   if (!s) return <EmptyState icon="modules" title="System not found or not in your area" />;
   const train = TRAINS[s.id];
   const pastSupport = new Date(s.supportEndsOn) < new Date();
   const isCdd = role === "cdd_admin" || role === "cdd_engineer";
-  const reports = REPORTS.filter((r) => r.systemId === s.id);
+  const reports = demo.reports.filter((r) => r.systemId === s.id);
   const params = registrationFor(s.id)?.params;
   return (
     <div className="stack">
@@ -128,7 +131,7 @@ export function SystemDetailPage() {
             <dl className="kv">
               <dt>Operator</dt><dd>{s.operator}</dd>
               <dt>Supervisor</dt><dd>{s.supervisor}</dd>
-              <dt>Lab reports</dt><dd>{reports.length ? `${reports.length} · last ${s.lastReportOn}` : "None yet"}</dd>
+              <dt>Lab reports</dt><dd>{reports.length ? <Link to="/reports">{reports.length} · last sampled {reports.map((r) => r.sampleDate).sort().at(-1)}</Link> : "None yet"}</dd>
             </dl>
           </Card>
         </Section>
@@ -343,6 +346,7 @@ export function CataloguePage() {
   const role = useRole();
   const demo = useDemo();
   const admin = role === "cdd_admin";
+  const { user } = useSession();
   return (
     <div className="stack">
       <PageHead title="Task catalogue" intro={admin ? "Module types, task definitions and reference pictures. Approve or reject the Engineer's proposals." : "Propose changes to tasks, frequencies and readings. The CDD Admin approves them."}
@@ -354,7 +358,7 @@ export function CataloguePage() {
             {demo.proposals.map((p) => (
               <Card key={p.id}><div className="item">
                 <div className="item__main"><strong>{p.task}</strong><span className="small">{p.change}</span><span className="caption">{p.by} · {when(p.at)}</span></div>
-                <div className="item__actions"><Button size="sm" onClick={() => demo.decideProposal(p.id, true)}>Approve</Button><Button size="sm" variant="secondary" onClick={() => demo.decideProposal(p.id, false)}>Reject</Button></div>
+                <div className="item__actions"><Button size="sm" onClick={() => demo.decideProposal(p.id, true, user!.name)}>Approve</Button><Button size="sm" variant="secondary" onClick={() => demo.decideProposal(p.id, false, user!.name)}>Reject</Button></div>
               </div></Card>
             ))}
           </div>
@@ -372,59 +376,322 @@ export function CataloguePage() {
 }
 
 // ── Users (Admin) ────────────────────────────────────────────────
+const ROLES_ORDER: Role[] = ["operator", "supervisor", "cdd_engineer", "cdd_admin", "block_ulb", "district_admin", "state_admin"];
+
+function AddUserForm({ onDone }: { onDone: (msg: string) => void }) {
+  const { user } = useSession();
+  const [f, setF] = useState({ name: "", phone: "", role: "operator" as Role, area: "", systems: [] as string[], whatsapp: true });
+  const [error, setError] = useState<string | null>(null);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  const perSystem = f.role === "operator" || f.role === "supervisor";
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      const systems = perSystem ? SYSTEMS.filter((x) => f.systems.includes(x.id)).map((x) => x.siteCode).join(", ")
+        : f.role === "cdd_admin" || f.role === "cdd_engineer" ? "All" : "Jurisdiction";
+      const p = addPerson({ name: f.name.trim(), phone: f.phone, role: f.role, area: f.area.trim(), systems, whatsapp: f.whatsapp }, user!.name);
+      onDone(`${p.name} added. They sign in with ${showPhone(p.phone)} and an SMS code, then set a PIN.`);
+    } catch (err) { setError(err instanceof PeopleError ? err.message : String(err)); }
+  };
+  const ready = f.name.trim() && f.phone.trim() && f.area.trim() && (!perSystem || f.systems.length > 0);
+  return (
+    <Card>
+      <form className="uform" onSubmit={submit} aria-labelledby="adduser-h">
+        <h2 id="adduser-h" className="uform__title">Add a user</h2>
+        <label className="field"><span className="field__label">Full name</span>
+          <input className="input" value={f.name} onChange={(e) => set("name", e.target.value)} autoFocus required /></label>
+        <label className="field"><span className="field__label">Mobile number</span>
+          <input className="input" inputMode="tel" placeholder="10-digit number" value={f.phone} onChange={(e) => { set("phone", e.target.value); setError(null); }} required />
+          <span className="field__hint">They sign in with this number and a one-time SMS code.</span></label>
+        <label className="field"><span className="field__label">Role</span>
+          <select className="input" value={f.role} onChange={(e) => set("role", e.target.value as Role)}>
+            {ROLES_ORDER.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          </select></label>
+        <label className="field"><span className="field__label">Area</span>
+          <input className="input" placeholder={f.role === "district_admin" ? "District" : f.role === "state_admin" ? "State" : "Gram Panchayat, block or ULB"} value={f.area} onChange={(e) => set("area", e.target.value)} required /></label>
+        {perSystem && (
+          <fieldset className="field uform__wide">
+            <legend className="field__label">Systems</legend>
+            <div className="row wrap">
+              {SYSTEMS.map((x) => (
+                <label key={x.id} className="check"><input type="checkbox" checked={f.systems.includes(x.id)}
+                  onChange={(e) => set("systems", e.target.checked ? [...f.systems, x.id] : f.systems.filter((y) => y !== x.id))} />{x.siteCode}</label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        <label className="check uform__wide"><input type="checkbox" checked={f.whatsapp} onChange={(e) => set("whatsapp", e.target.checked)} />
+          The person agrees to receive alerts on WhatsApp (without consent: in-app notifications only)</label>
+        {error && <p className="field__error uform__wide" role="alert">{error}</p>}
+        <div className="row uform__wide">
+          <Button type="submit" disabled={!ready}>Add user</Button>
+          <Button type="button" variant="ghost" onClick={() => onDone("")}>Cancel</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+/** Row actions; the outcome is announced in the page banner (the row may move to the other list). */
+function UserActions({ p, self, onDone }: { p: Person; self: boolean; onDone: (msg: string) => void }) {
+  const { user } = useSession();
+  const [mode, setMode] = useState<"idle" | "reset" | "remove">("idle");
+  const [reason, setReason] = useState("");
+  const finish = (msg: string) => { setMode("idle"); setReason(""); onDone(msg); };
+  if (self) return <span className="caption">You</span>;
+  if (mode === "reset") return (
+    <div className="uact">
+      <span className="small">Reset {p.name}&apos;s PIN? They verify by SMS code and set a new one.</span>
+      <div className="row">
+        <Button size="sm" onClick={() => { resetPin(p.id, user!.name); finish(`${p.name}'s PIN was reset. They verify by SMS code and set a new PIN at next sign-in.`); }}>Reset PIN</Button>
+        <Button size="sm" variant="ghost" onClick={() => setMode("idle")}>Cancel</Button>
+      </div>
+    </div>
+  );
+  if (mode === "remove") return (
+    <form className="uact" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) { setAccess(p.id, false, user!.name, reason.trim()); finish(`${p.name}'s access was removed. They can no longer sign in, and any open session ends.`); } }}>
+      <input className="input" placeholder="Reason, e.g. left the post" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus aria-label={`Reason for removing ${p.name}'s access`} />
+      <div className="row">
+        <Button size="sm" variant="destructive" disabled={!reason.trim()}>Remove access</Button>
+        <Button size="sm" variant="ghost" type="button" onClick={() => setMode("idle")}>Cancel</Button>
+      </div>
+    </form>
+  );
+  return p.active ? (
+    <div className="row">
+      <Button size="sm" variant="ghost" onClick={() => setMode("reset")}>Reset PIN</Button>
+      <Button size="sm" variant="ghost" onClick={() => setMode("remove")}>Remove access</Button>
+    </div>
+  ) : (
+    <Button size="sm" variant="ghost" onClick={() => { setAccess(p.id, true, user!.name, null); finish(`${p.name}'s access was restored. They sign in again with an SMS code.`); }}>Restore access</Button>
+  );
+}
+
 export function UsersPage() {
+  const people = usePeople();
+  const { user } = useSession();
+  const [adding, setAdding] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [show, setShow] = useState<"active" | "removed">("active");
+  const rows = people.filter((p) => p.active === (show === "active"));
+  const removed = people.filter((p) => !p.active).length;
   return (
     <div className="stack">
-      <PageHead title="Users" intro="Create users and assign role, area and systems. Reset PINs and remove access. WhatsApp consent is recorded when a person is added." actions={<Button icon="plus">Add user</Button>} />
+      <PageHead title="Users" intro="Create users and assign role, area and systems. Reset PINs and remove access. WhatsApp consent is recorded when a person is added. Every change is written to the audit trail."
+        actions={!adding && <Button icon="plus" onClick={() => { setAdding(true); setMsg(""); }}>Add user</Button>} />
+      {adding && <AddUserForm onDone={(m) => { setAdding(false); setMsg(m); }} />}
+      {msg && <div className="banner banner--ok" role="status">{msg}</div>}
+      <div className="row">
+        <Chip active={show === "active"} onClick={() => setShow("active")}>Active ({people.length - removed})</Chip>
+        <Chip active={show === "removed"} onClick={() => setShow("removed")}>Access removed ({removed})</Chip>
+      </div>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Area</th><th>Systems</th><th>WhatsApp</th><th>PIN</th><th /></tr></thead>
-          <tbody>{USERS.map((u) => (
-            <tr key={u.phone}>
-              <td className="strong">{u.name}</td><td className="small">{u.phone}</td><td className="small">{u.role.replace("_", " ")}</td>
-              <td className="small">{u.area}</td><td className="small">{u.systems}</td>
-              <td>{u.whatsapp ? <Badge tone="success">Consent</Badge> : <Badge>In-app only</Badge>}</td>
-              <td>{u.pinSet ? <Badge tone="success">Set</Badge> : <Badge tone="warning">Not set</Badge>}</td>
-              <td><div className="row"><Button size="sm" variant="ghost">Reset PIN</Button><Button size="sm" variant="ghost">Remove access</Button></div></td>
+          <thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Area</th><th>Systems</th><th>WhatsApp</th><th>PIN</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>{rows.map((p) => (
+            <tr key={p.id}>
+              <td className="strong">{p.name}</td><td className="small">{showPhone(p.phone)}</td><td className="small">{ROLE_LABEL[p.role]}</td>
+              <td className="small">{p.area}</td><td className="small">{p.systems}</td>
+              <td>{p.whatsapp ? <Badge tone="success">Consent</Badge> : <Badge>In-app only</Badge>}</td>
+              <td>{!p.active ? <Badge tone="error">No access</Badge> : p.pinSet ? <Badge tone="success">Set</Badge> : <Badge tone="warning">Not set</Badge>}</td>
+              <td><UserActions p={p} self={p.phone === user!.phone} onDone={setMsg} /></td>
             </tr>
           ))}</tbody>
         </table>
+        {rows.length === 0 && <p className="muted small" style={{ padding: "var(--space-4)" }}>Nobody here.</p>}
       </div>
     </div>
   );
 }
 
 // ── Lab reports (supervisor and above) ───────────────────────────
+const MAX_REPORT_MB = 15;
+
+function UploadReportForm({ systems, onDone }: { systems: DemoSystem[]; onDone: (r: LabReport | null) => void }) {
+  const demo = useDemo();
+  const { user } = useSession();
+  const today = new Date().toISOString().slice(0, 10);
+  const [f, setF] = useState({ systemId: systems[0]?.id ?? "", lab: "", sampleDate: "", period: "", points: [] as string[] });
+  const [file, setFile] = useState<File | null>(null);
+  const [values, setValues] = useState<Record<string, Partial<Record<ReportParam, string>>>>({});
+  const [error, setError] = useState<string | null>(null);
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  const pickFile = (x: File | null) => {
+    setError(null);
+    if (x && !(x.type === "application/pdf" || x.type.startsWith("image/"))) { setError("Choose a PDF or a photo of the report."); return; }
+    if (x && x.size > MAX_REPORT_MB * 1024 * 1024) { setError(`The file is larger than ${MAX_REPORT_MB} MB.`); return; }
+    setFile(x);
+  };
+  const ready = f.systemId && f.lab.trim() && f.sampleDate && f.sampleDate <= today && f.period.trim() && f.points.length > 0 && file;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready || !file) return;
+    const kept = Object.fromEntries(f.points.map((pt) => [pt, Object.fromEntries(Object.entries(values[pt] ?? {}).filter(([, v]) => v?.trim()))]).filter(([, v]) => Object.keys(v as object).length));
+    const r = demo.uploadReport({ systemId: f.systemId, lab: f.lab.trim(), sampleDate: f.sampleDate, period: f.period.trim(), points: f.points,
+      uploadedBy: user!.name, values: Object.keys(kept).length ? kept : undefined, file: { url: URL.createObjectURL(file), name: file.name, type: file.type } });
+    onDone(r);
+  };
+  return (
+    <Card>
+      <form className="uform" onSubmit={submit} aria-labelledby="upload-h">
+        <h2 id="upload-h" className="uform__title">Upload a lab report</h2>
+        <label className="field"><span className="field__label">System</span>
+          <select className="input" value={f.systemId} onChange={(e) => set("systemId", e.target.value)}>
+            {systems.map((x) => <option key={x.id} value={x.id}>{x.siteCode} · {x.name}</option>)}
+          </select></label>
+        <label className="field"><span className="field__label">Lab</span>
+          <input className="input" placeholder="Name of the testing lab" value={f.lab} onChange={(e) => set("lab", e.target.value)} required /></label>
+        <label className="field"><span className="field__label">Sample date</span>
+          <input className="input" type="date" max={today} value={f.sampleDate} onChange={(e) => set("sampleDate", e.target.value)} required /></label>
+        <label className="field"><span className="field__label">Period covered</span>
+          <input className="input" placeholder="e.g. Oct–Dec or Q3" value={f.period} onChange={(e) => set("period", e.target.value)} required /></label>
+        <fieldset className="field uform__wide">
+          <legend className="field__label">Sampling points in this report</legend>
+          <div className="row wrap">
+            {SAMPLING_POINTS.map((pt) => (
+              <label key={pt} className="check"><input type="checkbox" checked={f.points.includes(pt)}
+                onChange={(e) => set("points", e.target.checked ? SAMPLING_POINTS.filter((x) => x === pt || f.points.includes(x)) : f.points.filter((x) => x !== pt))} />{pt}</label>
+            ))}
+          </div>
+          <span className="field__hint">After sand, carbon and UV only where the system has them.</span>
+        </fieldset>
+        <label className="field uform__wide"><span className="field__label">Report file (PDF or photo)</span>
+          <input className="input" type="file" accept="application/pdf,image/*" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} required />
+          <span className="field__hint">Up to {MAX_REPORT_MB} MB.</span></label>
+        {f.points.length > 0 && (
+          <fieldset className="field uform__wide">
+            <legend className="field__label">Values from the report (optional)</legend>
+            <span className="field__hint">Typed as printed on the report. The app does not judge them.</span>
+            <div className="table-wrap">
+              <table className="table rvals">
+                <thead><tr><th>Sampling point</th>{REPORT_PARAMS.map((pp) => <th key={pp.key}>{pp.label}{pp.unit && <span className="caption"> ({pp.unit})</span>}</th>)}</tr></thead>
+                <tbody>{f.points.map((pt) => (
+                  <tr key={pt}><th scope="row" className="small">{pt}</th>
+                    {REPORT_PARAMS.map((pp) => (
+                      <td key={pp.key}><input className="input input--sm" inputMode="decimal" aria-label={`${pp.label} at ${pt}`} value={values[pt]?.[pp.key] ?? ""}
+                        onChange={(e) => setValues((v) => ({ ...v, [pt]: { ...v[pt], [pp.key]: e.target.value } }))} /></td>
+                    ))}</tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </fieldset>
+        )}
+        {error && <p className="field__error uform__wide" role="alert">{error}</p>}
+        <div className="row uform__wide">
+          <Button type="submit" disabled={!ready}>Upload report</Button>
+          <Button type="button" variant="ghost" onClick={() => onDone(null)}>Cancel</Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 export function ReportsPage() {
   const role = useRole();
+  const can = useCan();
+  const demo = useDemo();
+  const navigate = useNavigate();
+  const [uploading, setUploading] = useState(false);
   const systems = systemsFor(role);
   const ids = new Set(systems.map((s) => s.id));
-  const gaps = systems.filter((s) => !s.lastReportOn || (Date.now() - new Date(s.lastReportOn).getTime()) / 86_400_000 > CONFIG_DEFAULTS.reportingGapDays);
+  const reports = demo.reports.filter((r) => ids.has(r.systemId));
+  const latest = (sid: string) => reports.filter((r) => r.systemId === sid).map((r) => r.sampleDate).sort().at(-1) ?? null;
+  const gaps = systems.filter((s) => { const d = latest(s.id); return !d || (Date.now() - new Date(d).getTime()) / 86_400_000 > CONFIG_DEFAULTS.reportingGapDays; });
   return (
     <div className="stack">
-      <PageHead title="Lab reports" intro="Store and display only: the app never scores, passes or fails a report, and never links one to an operator's task." actions={<Button icon="plus">Upload report</Button>} />
+      <PageHead title="Lab reports" intro="Store and display only: the app never scores, passes or fails a report, and never links one to an operator's task."
+        actions={can("reports.upload") && !uploading ? <Button icon="plus" onClick={() => setUploading(true)}>Upload report</Button> : undefined} />
+      {uploading && <UploadReportForm systems={systems} onDone={(r) => { setUploading(false); if (r) navigate(`/reports/${r.id}`); }} />}
       {gaps.length > 0 && <Banner>Reporting gap: no report in {CONFIG_DEFAULTS.reportingGapDays} days for {gaps.map((g) => g.siteCode).join(", ")}.</Banner>}
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Site</th><th>Lab</th><th>Sample date</th><th>Period</th><th>Sampling points</th><th>Uploaded by</th></tr></thead>
-          <tbody>{REPORTS.filter((r) => ids.has(r.systemId)).map((r) => (
-            <tr key={r.id}><td className="strong">{systemById(r.systemId).siteCode}</td><td className="small">{r.lab}</td><td className="small">{r.sampleDate}</td><td className="small">{r.period}</td><td className="small">{r.points.join(", ")}</td><td className="small">{r.uploadedBy}</td></tr>
+          <thead><tr><th>Site</th><th>Lab</th><th>Sample date</th><th>Period</th><th>Sampling points</th><th>Uploaded by</th><th><span className="sr-only">Open</span></th></tr></thead>
+          <tbody>{reports.map((r) => (
+            <tr key={r.id}><td className="strong">{systemById(r.systemId).siteCode}</td><td className="small">{r.lab}</td><td className="small">{r.sampleDate}</td><td className="small">{r.period}</td>
+              <td className="small">{r.points.join(", ")}</td><td className="small">{r.uploadedBy}</td>
+              <td><Link to={`/reports/${r.id}`} className="btn btn--secondary btn--sm">Read report<span className="sr-only">: {systemById(r.systemId).siteCode}, sampled {r.sampleDate}</span></Link></td></tr>
           ))}</tbody>
         </table>
+        {reports.length === 0 && <p className="muted small" style={{ padding: "var(--space-4)" }}>No reports yet.</p>}
       </div>
     </div>
   );
 }
 
+export function ReportDetailPage() {
+  const { id = "" } = useParams();
+  const role = useRole();
+  const demo = useDemo();
+  const r = demo.reports.find((x) => x.id === id && systemsFor(role).some((s) => s.id === x.systemId));
+  if (!r) return <EmptyState icon="file" title="Report not found or not in your area" />;
+  const s = systemById(r.systemId);
+  const hasValues = r.values && Object.keys(r.values).length > 0;
+  return (
+    <div className="stack">
+      <nav className="caption" aria-label="Breadcrumb"><Link to="/reports">Lab reports</Link> › {s.siteCode}</nav>
+      <PageHead overline={`${s.siteCode} · ${s.name}`} title={`Lab report · ${r.period}`}
+        actions={r.file ? <a href={r.file.url} download={r.file.name} className="btn btn--secondary btn--md"><Icon name="file" />Download</a> : undefined} />
+      <Banner>Shown as received. The app does not score, pass or fail lab reports, and does not link them to an operator's tasks.</Banner>
+      <div className="cols">
+        <Section title="Details">
+          <Card>
+            <dl className="kv">
+              <dt>System</dt><dd><Link to={`/systems/${s.id}`}>{s.siteCode}</Link> · {s.name}</dd>
+              <dt>Lab</dt><dd>{r.lab}</dd>
+              <dt>Sample date</dt><dd>{r.sampleDate}</dd>
+              <dt>Period</dt><dd>{r.period}</dd>
+              <dt>Sampling points</dt><dd>{r.points.join(", ")}</dd>
+              <dt>Uploaded by</dt><dd>{r.uploadedBy}{r.uploadedAt ? ` · ${when(r.uploadedAt)}` : ""}</dd>
+            </dl>
+          </Card>
+        </Section>
+        <Section title="Values from the report">
+          {hasValues ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>Sampling point</th>{REPORT_PARAMS.map((pp) => <th key={pp.key}>{pp.label}{pp.unit && <span className="caption"> ({pp.unit})</span>}</th>)}</tr></thead>
+                <tbody>{r.points.map((pt) => (
+                  <tr key={pt}><th scope="row" className="small">{pt}</th>{REPORT_PARAMS.map((pp) => <td key={pp.key} className="small">{r.values?.[pt]?.[pp.key] ?? "—"}</td>)}</tr>
+                ))}</tbody>
+              </table>
+            </div>
+          ) : <p className="muted small">No values were typed in at upload. See the report file.</p>}
+        </Section>
+      </div>
+      <Section title="Report file">
+        {r.file ? (r.file.type === "application/pdf"
+          ? <object className="report-file" data={r.file.url} type="application/pdf" aria-label={`Lab report PDF: ${r.file.name}`}>
+              <p className="small">This browser cannot show the PDF here. <a href={r.file.url} download={r.file.name}>Download {r.file.name}</a>.</p>
+            </object>
+          : <img className="report-file report-file--img" src={r.file.url} alt={`Lab report photo: ${r.file.name}`} />)
+          : <Card><p className="small muted">{r.demo ? "Demo record: the original report file is not part of the demo data. Uploaded reports show their PDF or photo here." : "No file attached."}</p></Card>}
+      </Section>
+    </div>
+  );
+}
+
 // ── Audit trail ──────────────────────────────────────────────────
+function downloadCsv(name: string, rows: (string | null)[][]) {
+  const cell = (v: string | null) => `"${(v ?? "").replace(/"/g, '""')}"`;
+  const blob = new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 export function AuditPage() {
   const role = useRole();
   const own = role === "supervisor";
-  const rows = own ? AUDIT.filter((a) => /KA-DEMO-000[123]/.test(a.entity)) : AUDIT;
+  const all = useAudit();
+  const rows = own ? all.filter((a) => /KA-DEMO-000[123]/.test(a.entity)) : all;
+  const exportCsv = () => downloadCsv(`dewats-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+    [["When", "Who", "Action", "Record", "Reason"], ...rows.map((a) => [a.at, a.actor, a.action, a.entity, a.reason])]);
   return (
     <div className="stack">
-      <PageHead title={own ? "Audit trail · your systems" : "Audit trail"} intro="Immutable record of every completion, override, escalation, hand-over and catalogue change."
-        actions={role === "cdd_admin" ? <Button variant="secondary" icon="file">Export CSV</Button> : undefined} />
+      <PageHead title={own ? "Audit trail · your systems" : "Audit trail"} intro="Immutable record of every completion, override, escalation, hand-over, user and catalogue change."
+        actions={role === "cdd_admin" ? <Button variant="secondary" icon="file" onClick={exportCsv}>Export CSV</Button> : undefined} />
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>

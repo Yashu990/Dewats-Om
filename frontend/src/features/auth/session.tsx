@@ -1,5 +1,6 @@
 import { PIN_POLICY, hashPin, pinProblem, verifyPin, type Role } from "@dewats/contracts";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { markPinSet, personByPhone } from "../../demo/people";
 
 /**
  * Sign-in state (PLAN.md D7): SMS OTP once per phone, then a 4-digit PIN unlocks the app.
@@ -29,6 +30,24 @@ export const DEMO_USERS: SessionUser[] = [
   { id: "demo-state", name: "Demo State Admin", phone: "+919000000007", role: "state_admin", pinVersion: 1 },
 ];
 
+/**
+ * Mock mode: who may sign in comes from the Admin's people register (demo/people.ts), so Add user,
+ * Reset PIN and Remove access take effect here. Removed or unknown → null.
+ */
+function lookup(phone: string): SessionUser | null {
+  const p = personByPhone(phone);
+  if (!p || !p.active) return null;
+  const seed = DEMO_USERS.find((u) => u.phone === phone);
+  return { id: seed?.id ?? p.id, name: p.name, phone, role: p.role, pinVersion: p.pinVersion };
+}
+
+/** A saved session is refreshed from the register: removed access signs out, a reset PIN asks for a new one. */
+function refresh(s: Stored | null): Stored | null {
+  if (!s || !MOCK_AUTH) return s;
+  const user = lookup(s.user.phone);
+  return user ? { ...s, user } : null;
+}
+
 interface Stored {
   user: SessionUser;
   pin: { salt: string; hash: string; version: number } | null;
@@ -46,7 +65,7 @@ const save = (s: Stored | null) => (s ? localStorage.setItem(KEY, JSON.stringify
 export type SessionStatus = "signed_out" | "needs_pin" | "locked" | "unlocked";
 
 export class AuthError extends Error {
-  constructor(public code: "unknown_phone" | "wrong_code" | "weak_pin" | "wrong_pin" | "locked_out", public detail?: string | number) {
+  constructor(public code: "unknown_phone" | "no_access" | "wrong_code" | "weak_pin" | "wrong_pin" | "locked_out", public detail?: string | number) {
     super(code);
   }
 }
@@ -79,7 +98,13 @@ function devSignIn(): Stored | null {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [dev] = useState(devSignIn);
-  const [stored, setStored] = useState<Stored | null>(() => dev ?? load());
+  const [stored, setStored] = useState<Stored | null>(() => {
+    if (dev) return dev;
+    const saved = load();
+    const fresh = refresh(saved);
+    if (saved && !fresh) save(null); // access removed: the saved session ends
+    return fresh;
+  });
   const [unlocked, setUnlocked] = useState(!!dev);
 
   const update = useCallback((s: Stored | null) => { save(s); setStored(s); }, []);
@@ -90,16 +115,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     async requestOtp(phone) {
       if (!MOCK_AUTH) throw new Error("Auth API not built yet (lane B1)");
-      if (!DEMO_USERS.some((u) => u.phone === phone)) throw new AuthError("unknown_phone");
+      if (!lookup(phone)) throw new AuthError(personByPhone(phone) ? "no_access" : "unknown_phone");
     },
 
     async verifyOtp(phone, code) {
-      const user = DEMO_USERS.find((u) => u.phone === phone);
-      if (!user) throw new AuthError("unknown_phone");
+      const user = lookup(phone);
+      if (!user) throw new AuthError(personByPhone(phone) ? "no_access" : "unknown_phone");
       if (code !== "123456") throw new AuthError("wrong_code");
       // A new OTP sign-in keeps an existing PIN only if it was set for this user's current pinVersion.
       const prev = load();
-      const keepPin = prev?.user.id === user.id && prev.pin && prev.pin.version >= user.pinVersion ? prev.pin : null;
+      const keepPin = prev?.user.phone === user.phone && prev.pin && prev.pin.version >= user.pinVersion ? prev.pin : null;
       update({ user, pin: keepPin, failedAttempts: 0 });
       setUnlocked(!!keepPin);
     },
@@ -112,6 +137,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const salt = crypto.getRandomValues(new Uint8Array(PIN_POLICY.hash.saltBytes));
       const hash = await hashPin(pin, salt);
       update({ ...s, pin: { salt: b64(salt), hash: b64(hash), version: s.user.pinVersion }, failedAttempts: 0 });
+      markPinSet(s.user.phone);
       setUnlocked(true);
     },
 

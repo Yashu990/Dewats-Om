@@ -62,3 +62,17 @@
 .kv dt { color: var(--color-text-secondary); }
 .kv dd { margin: 0; font-weight: var(--weight-semibold); }
 .inbox__photo { width: 100%; max-width: 360px; border-radius: var(--radius-md); border: 1px solid var(--color-border); }
+
+/* Admin forms: add user, upload report */
+.uform { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.uform__title { grid-column: 1 / -1; font-size: var(--text-subhead); margin: 0; }
+.uform__wide { grid-column: 1 / -1; }
+.uform fieldset { border: none; padding: 0; margin: 0; }
+.check { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-small); cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--color-primary); }
+.uact { display: flex; flex-direction: column; gap: var(--space-2); min-width: 240px; }
+.banner--ok { background: rgba(22, 163, 74, 0.08); border-color: rgba(22, 163, 74, 0.3); color: var(--color-text); }
+.input--sm { padding: var(--space-1) var(--space-2); font-size: var(--text-small); min-width: 64px; }
+.rvals td { padding: var(--space-1) var(--space-2); }
+.report-file { width: 100%; height: 75vh; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.report-file--img { height: auto; max-height: 85vh; object-fit: contain; display: block; }

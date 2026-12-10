@@ -1,8 +1,9 @@
 import type { Role } from "@dewats/contracts";
 import { Link } from "react-router";
 import { Badge, Button, Card, Icon } from "../../ui";
-import { JURISDICTION_LABEL, LONG_TASKS, REPORTS, SYSTEMS, TIER_FROM, USERS, systemsFor } from "../../demo/data";
+import { JURISDICTION_LABEL, LONG_TASKS, SYSTEMS, TIER_FROM, systemsFor } from "../../demo/data";
 import { useDemo } from "../../demo/store";
+import { showPhone, usePeople } from "../../demo/people";
 import { useSession } from "../auth/session";
 import { PageHead, Section, StatTile, SystemsTable, TierBadge, systemById, when } from "./components";
 
@@ -74,12 +75,14 @@ function SupervisorDashboard() {
 // ── CDD Admin: set-up, people, catalogue, audit ──
 function AdminDashboard() {
   const demo = useDemo();
+  const { user } = useSession();
   const active = SYSTEMS.filter((s) => s.status === "monitoring_active").length;
   const pending = SYSTEMS.filter((s) => s.status !== "monitoring_active");
   const pastSupport = SYSTEMS.filter((s) => new Date(s.supportEndsOn) < new Date());
   const ending = SYSTEMS.filter((s) => { const d = (new Date(s.supportEndsOn).getTime() - Date.now()) / 86_400_000; return d >= 0 && d <= 60; });
-  const noPin = USERS.filter((u) => !u.pinSet);
-  const noWa = USERS.filter((u) => !u.whatsapp);
+  const people = usePeople().filter((u) => u.active);
+  const noPin = people.filter((u) => !u.pinSet);
+  const noWa = people.filter((u) => !u.whatsapp);
   return (
     <div className="stack">
       <PageHead overline="CDD Admin" title="Programme set-up" intro="Systems, people, the task catalogue and reference pictures, templates and defaults."
@@ -88,7 +91,7 @@ function AdminDashboard() {
         <StatTile icon="modules" label="Systems" value={SYSTEMS.length} hint={`${active} monitoring active`} to="/systems" />
         <StatTile icon="plus" label="Awaiting walk-through" value={pending.length} tone={pending.length ? "warning" : undefined} hint="Registered, not active" />
         <StatTile icon="book" label="Catalogue proposals" value={demo.proposals.length} tone={demo.proposals.length ? "warning" : undefined} hint="From CDD Engineer" to="/catalogue" />
-        <StatTile icon="users" label="Users" value={USERS.length} hint={`${noPin.length} without PIN yet`} to="/users" />
+        <StatTile icon="users" label="Users" value={people.length} hint={`${noPin.length} without PIN yet`} to="/users" />
         <StatTile icon="shield" label="Support ending ≤ 60 d" value={ending.length} hint={`${pastSupport.length} past support (view-only)`} />
       </div>
       <div className="cols">
@@ -104,8 +107,8 @@ function AdminDashboard() {
                     <span className="caption">{p.by} · {when(p.at)}</span>
                   </div>
                   <div className="item__actions">
-                    <Button size="sm" onClick={() => demo.decideProposal(p.id, true)}>Approve</Button>
-                    <Button size="sm" variant="secondary" onClick={() => demo.decideProposal(p.id, false)}>Reject</Button>
+                    <Button size="sm" onClick={() => demo.decideProposal(p.id, true, user!.name)}>Approve</Button>
+                    <Button size="sm" variant="secondary" onClick={() => demo.decideProposal(p.id, false, user!.name)}>Reject</Button>
                   </div>
                 </div>
               </Card>
@@ -135,7 +138,7 @@ function AdminDashboard() {
       <div className="cols">
         <Section title="People to follow up">
           <div className="list">
-            {noPin.map((u) => <Card key={u.phone}><span className="small"><strong>{u.name}</strong> has not set a PIN yet ({u.phone})</span></Card>)}
+            {noPin.map((u) => <Card key={u.phone}><span className="small"><strong>{u.name}</strong> has not set a PIN yet ({showPhone(u.phone)})</span></Card>)}
             {noWa.map((u) => <Card key={u.phone + "wa"}><span className="small"><strong>{u.name}</strong> has no WhatsApp consent: in-app notifications only</span></Card>)}
           </div>
         </Section>
@@ -163,7 +166,7 @@ function EngineerDashboard() {
         <StatTile icon="bell" label="Technical alerts" value={technical.length} tone={technical.length ? "error" : "success"} hint="Sludge, pressure, flow, UV, pumps" to="/alerts" />
         <StatTile icon="wrench" label="Due in 30 days" value={soon.length} tone={soon.length ? "warning" : undefined} hint="Book service providers" to="/maintenance" />
         <StatTile icon="modules" label="Overloaded systems" value={SYSTEMS.filter((s) => s.mode === "overloaded").length} hint="Load above design flow" to="/systems" />
-        <StatTile icon="file" label="Lab reports" value={REPORTS.length} hint={`${SYSTEMS.filter((s) => !s.lastReportOn).length} systems never reported`} to="/reports" />
+        <StatTile icon="file" label="Lab reports" value={demo.reports.length} hint={`${SYSTEMS.filter((s) => !s.lastReportOn).length} systems never reported`} to="/reports" />
       </div>
       <div className="cols">
         <Section title="Technical alerts to act on" link={{ to: "/alerts", label: "All alerts" }}>

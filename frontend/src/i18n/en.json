@@ -13,7 +13,7 @@
     "pinWeak": { "repeated": "Do not use the same number four times.", "sequence": "Do not use numbers in a row like 1234." },
     "unlockTitle": "Enter your PIN", "wrongPin": "Wrong PIN. {{left}} tries left.",
     "lockedOut": "Too many wrong tries. Sign in again with an SMS code.", "forgotPin": "Forgot PIN? Sign in with SMS",
-    "unknownPhone": "This number is not registered. Ask your CDD admin.", "wrongCode": "Wrong code. Try again.",
+    "noAccess": "Access for this number has been removed. Ask your CDD admin.", "unknownPhone": "This number is not registered. Ask your CDD admin.", "wrongCode": "Wrong code. Try again.",
     "mockNotice": "Demo mode: no server yet. Use a demo number below; the code is 123456."
   },
   "operator": {
