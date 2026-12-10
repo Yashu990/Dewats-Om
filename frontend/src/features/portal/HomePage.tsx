@@ -1,27 +1,31 @@
 import { Link } from "react-router";
-import { Card, Icon, type IconName } from "../../ui";
-import { useSession } from "../auth/session";
+import { Card } from "../../ui";
 import { CATALOGUE_TASKS, MODULE_LIST } from "../../catalogue/catalogue";
-import { DataEntities, ModuleTaxonomy, ReferenceGallery, TaskTable } from "../catalogue/components";
+import { DataEntities, ReferenceGallery } from "../catalogue/components";
 import { REFERENCE_PICTURES } from "../../reference/library";
+import { FeatureCarousel, type Feature } from "./FeatureCarousel";
 import { PortalLayout } from "./PortalLayout";
 import { SITE } from "./site";
 
 /**
- * Public home page, government-website style (GIGW 3.0): who owns it and what it is for, sign-in,
- * notices, quick links, then the programme described plainly from the design document v3.
+ * Public home page, government-website style (GIGW 3.0): hero banner, sign-in and notices, the nine
+ * features (client artwork in /public/home), then the programme described plainly from the design document v3.
  */
 
 /** Notices are published by the owning department; none yet. */
 const NOTICES: { date: string; text: string; href?: string }[] = [];
 
-const QUICK: { to: string; icon: IconName; label: string }[] = [
-  { to: "/#how", icon: "list", label: "How the programme works" },
-  { to: "/#modules", icon: "modules", label: "Module types" },
-  { to: "/#tasks", icon: "check", label: "Task catalogue" },
-  { to: "/#pictures", icon: "picture", label: "Reference pictures" },
-  { to: "/policies/help", icon: "help", label: "Help" },
-  { to: "/policies/contact", icon: "phone", label: "Contact us" },
+/** Client artwork; the text in each picture is repeated in its alt text for screen readers. */
+const FEATURES: Feature[] = [
+  { src: "onboarding", w: 1012, h: 496, title: "System onboarding", text: "Register treatment plants, set capacity (KLD) and configure module trains." },
+  { src: "tasks", w: 1010, h: 496, title: "O&M task management", text: "Pre-defined and configurable O&M tasks for each module with frequency and guidance." },
+  { src: "qr", w: 1014, h: 496, title: "QR-based on-site verification", text: "Scan module QR placards to open tasks and confirm on-site presence." },
+  { src: "evidence", w: 1012, h: 438, title: "Photo and voice evidence", text: "Capture task evidence with photos and voice-notes, automatically transcribed to text." },
+  { src: "mode", w: 1010, h: 438, title: "Operating mode and rules", text: "Automatically set operating mode from load and trigger emergency tasks based on rules." },
+  { src: "alerts", w: 1014, h: 438, title: "Alerts and escalation", text: "Auto alerts for missed tasks and rule breaches with a clear Day 0–2 escalation flow (in-app and WhatsApp)." },
+  { src: "dashboards", w: 1012, h: 494, title: "Role-based dashboards", text: "Real-time view of systems, task completion, alerts and compliance for every role." },
+  { src: "lab", w: 1010, h: 494, title: "Lab report repository", text: "Upload and store lab reports (BOD, COD, TSS, etc.) with history and downloads." },
+  { src: "offline", w: 1014, h: 494, title: "Online and offline operation", text: "Capture data online and continue offline at the site; records sync automatically when back online." },
 ];
 
 const LOOP: { title: string; text: string }[] = [
@@ -79,16 +83,25 @@ function Section({ id, title, intro, children }: { id: string; title: string; in
 }
 
 export function HomePage() {
-  const { status } = useSession();
-  const signedIn = status === "unlocked";
   return (
     <PortalLayout>
       <main>
-        <section className="gov-intro" aria-labelledby="intro-h">
+        <section className="gov-hero" aria-labelledby="intro-h">
+          <picture>
+            <source media="(max-width: 767px)" srcSet="/home/hero-phone.webp" type="image/webp" />
+            <source srcSet="/home/hero-1440.webp 1440w, /home/hero-2400.webp 2400w" sizes="100vw" type="image/webp" />
+            <img className="gov-hero__img" src="/home/hero-1600.jpg" alt="" width={2400} height={431} fetchPriority="high" />
+          </picture>
+          {/* The banner carries this text on wide screens; on phones it is shown under the photo. */}
+          <div className="portal__wrap gov-hero__text">
+            <h1 id="intro-h">Digital O&amp;M Monitoring for Decentralized Wastewater Treatment Systems</h1>
+            <p>Plan · Operate · Maintain · Monitor · Comply</p>
+          </div>
+        </section>
+
+        <section className="gov-intro" aria-label="About this website">
           <div className="portal__wrap gov-intro__in">
             <div>
-              <p className="overline">DEWATS and greywater systems · Operation and maintenance</p>
-              <h1 id="intro-h">Operation and maintenance monitoring of DEWATS and greywater systems</h1>
               <p className="gov-intro__lead">
                 This system schedules the maintenance tasks of every decentralised wastewater treatment plant in the programme,
                 guides operators through each task with pictures from the O&amp;M manual, keeps photo evidence of the work,
@@ -102,25 +115,29 @@ export function HomePage() {
               </ul>
             </div>
             <div className="gov-side">
-              <Card className="gov-panel">
-                <h2>{signedIn ? "You are signed in" : "Sign in"}</h2>
-                <p className="small muted">For operators, supervisors, CDD staff and officials registered for the programme. Use the mobile number your CDD Admin added.</p>
-                <Link to={signedIn ? "/" : "/sign-in"} className="btn btn--primary btn--md">{signedIn ? "Open the app" : "Sign in"}</Link>
-                <span className="caption">On a phone, use "Add to Home screen" to install the app. <Link to="/policies/help">How?</Link></span>
-              </Card>
               <Card className="gov-panel" aria-labelledby="notices-h">
                 <h2 id="notices-h">Notices</h2>
                 {NOTICES.length === 0
                   ? <p className="small muted">No notices at present.</p>
                   : <ul>{NOTICES.map((n) => <li key={n.text}><span className="caption">{n.date}</span> {n.href ? <a href={n.href}>{n.text}</a> : n.text}</li>)}</ul>}
               </Card>
+              <Card className="gov-panel" aria-labelledby="help-h">
+                <h2 id="help-h">Help desk</h2>
+                <p className="small muted">Programme staff with a problem in the app should first contact their supervisor or CDD Admin.</p>
+                <ul className="gov-panel__links">
+                  <li><Link to="/policies/help">Help and installing the app</Link></li>
+                  <li><Link to="/policies/contact">Contact us</Link></li>
+                  <li><Link to="/policies/feedback">Feedback</Link></li>
+                </ul>
+              </Card>
             </div>
           </div>
         </section>
 
-        <nav className="portal__wrap gov-links" aria-label="Quick links">
-          {QUICK.map((q) => <Link key={q.label} to={q.to} className="gov-link"><Icon name={q.icon} />{q.label}</Link>)}
-        </nav>
+        <Section id="features" title="What the system does"
+          intro="One app for the whole life of a treatment system: from registering it, through daily work on site, to the dashboards officials use to follow up.">
+          <FeatureCarousel items={FEATURES} />
+        </Section>
 
         <Section id="about" title="About the programme"
           intro="Decentralised wastewater treatment systems (DEWATS) and greywater systems need little energy and few machines, but they do need regular, simple care. Where that care stops, a system fails slowly: chambers fill with sludge, outlets turn bad, and nobody notices until it overflows.">
@@ -170,16 +187,6 @@ export function HomePage() {
               <tbody>{ROLES.map(([r, t]) => <tr key={r}><th scope="row">{r}</th><td>{t}</td></tr>)}</tbody>
             </table>
           </div>
-        </Section>
-
-        <Section id="modules" title={`Module types (${MODULE_LIST.length})`}
-          intro="Every treatment system is an ordered chain of these module types, from inlet to outlet. Each module type brings its own tasks and reference pictures.">
-          <ModuleTaxonomy />
-        </Section>
-
-        <Section id="tasks" title={`Task catalogue (${CATALOGUE_TASKS.length} tasks)`}
-          intro="Each task states what to do, how often, what is recorded as evidence and what raises it early. The catalogue is maintained by the CDD Admin.">
-          <TaskTable compact />
         </Section>
 
         <Section id="pictures" title="Reference pictures"

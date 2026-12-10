@@ -52,10 +52,9 @@ function Logo({ src, label }: { src: string | null; label: string }) {
 
 const NAV: { to: string; label: string }[] = [
   { to: "/", label: "Home" },
-  { to: "/#about", label: "About" },
+  { to: "/#features", label: "Features" },
   { to: "/#how", label: "How it works" },
-  { to: "/#modules", label: "Modules and tasks" },
-  { to: "/#pictures", label: "Reference pictures" },
+  { to: "/modules-and-tasks", label: "Modules and tasks" },
   { to: "/#faq", label: "FAQ" },
   { to: "/policies/contact", label: "Contact us" },
 ];
@@ -69,9 +68,11 @@ export function PortalLayout({ children }: { children: ReactNode }) {
   const setSize = (s: Size) => { localStorage.setItem(SIZE_KEY, s); setSizeState(s); };
   const setContrast = (c: boolean) => { localStorage.setItem(CONTRAST_KEY, c ? "1" : "0"); setContrastState(c); };
   const signedIn = status === "unlocked";
+  const [menuOpen, setMenuOpen] = useState(false);
 
   // In-page links (/#about) scroll to their section, also when arriving from another page.
   useEffect(() => {
+    setMenuOpen(false);
     if (!hash) { window.scrollTo(0, 0); return; }
     document.getElementById(hash.slice(1))?.scrollIntoView();
   }, [pathname, hash]);
@@ -85,31 +86,29 @@ export function PortalLayout({ children }: { children: ReactNode }) {
           <Link to="/" className="portal__brand" aria-label="DEWATS O&M Monitoring, home">
             <picture>
               <source srcSet="/brand/dewats-om-logo.webp" type="image/webp" />
-              <img src="/brand/dewats-om-logo.png" alt="DEWATS O&M — Operation and Maintenance" width={186} height={88} />
+              <img src="/brand/dewats-om-logo.png" alt="" width={139} height={56} />
             </picture>
+            <span className="sr-only">DEWATS O&amp;M Monitoring</span>
           </Link>
-          <div className="portal__title">
-            {SITE.department && <span className="portal__dept">{SITE.department}</span>}
-            <span className="portal__name">DEWATS O&amp;M Monitoring</span>
-            <span className="portal__tag">Operation and maintenance monitoring of decentralised wastewater (DEWATS) and greywater treatment systems</span>
-          </div>
+          {SITE.department && <span className="portal__dept">{SITE.department}</span>}
           <Logo src={SITE.logoSrc} label="Department logo" />
+          <nav className="portal__nav" aria-label="Main">
+            <button type="button" className="portal__menu-btn" aria-expanded={menuOpen} aria-controls="portal-menu" onClick={() => setMenuOpen(!menuOpen)}>
+              <span className="portal__menu-icon" aria-hidden="true" />Menu
+            </button>
+            <ul id="portal-menu" className={menuOpen ? "is-open" : undefined}>
+              {NAV.map((n) => (
+                <li key={n.to}>
+                  {n.to.includes("#")
+                    ? <Link to={n.to} className={pathname === "/" && hash === n.to.slice(1) ? "portal__nav--on" : undefined}>{n.label}</Link>
+                    : <NavLink to={n.to} end className={({ isActive }) => (isActive && !hash ? "portal__nav--on" : undefined)}>{n.label}</NavLink>}
+                </li>
+              ))}
+            </ul>
+          </nav>
+          {pathname !== "/sign-in" && <Link to={signedIn ? "/" : "/sign-in"} className="btn btn--primary btn--sm portal__signin">{signedIn ? "Open the app" : "Staff login"}</Link>}
         </div>
       </header>
-      <nav className="portal__nav" aria-label="Main">
-        <div className="portal__wrap portal__nav-in">
-          <ul>
-            {NAV.map((n) => (
-              <li key={n.to}>
-                {n.to.includes("#")
-                  ? <Link to={n.to}>{n.label}</Link>
-                  : <NavLink to={n.to} end className={({ isActive }) => (isActive && !hash ? "portal__nav--on" : undefined)}>{n.label}</NavLink>}
-              </li>
-            ))}
-          </ul>
-          {pathname !== "/sign-in" && <Link to={signedIn ? "/" : "/sign-in"} className="btn btn--secondary btn--sm">{signedIn ? "Open the app" : "Sign in"}</Link>}
-        </div>
-      </nav>
       {i18n.language === "kn" && (
         <div className="portal__notice" role="status" lang="en">
           <div className="portal__wrap">Kannada text for these pages is being prepared with the content freeze. English is shown until then.</div>
@@ -141,8 +140,8 @@ export function PortalLayout({ children }: { children: ReactNode }) {
           <div>
             <h2>For programme staff</h2>
             <ul>
-              <li><Link to={signedIn ? "/" : "/sign-in"}>{signedIn ? "Open the app" : "Sign in"}</Link></li>
-              <li>Forgot your PIN? Sign in again with your phone number.</li>
+              <li><Link to={signedIn ? "/" : "/sign-in"}>{signedIn ? "Open the app" : "Staff login"}</Link></li>
+              <li>Forgot your PIN? Log in again with your phone number.</li>
               <li>No account? Ask your CDD Admin.</li>
             </ul>
           </div>

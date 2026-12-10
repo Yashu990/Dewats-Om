@@ -73,3 +73,7 @@
 @media (min-width: 768px) and (max-width: 1023px) {
   .staff__main { padding: var(--space-8); }
 }
+
+/* Final DEWATS O&M wordmark in the app chrome (the logo already carries the name). */
+.staff__logo img { height: 42px; width: auto; display: block; }
+.op__brand img { height: 34px; width: auto; display: block; }

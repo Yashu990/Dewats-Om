@@ -117,14 +117,18 @@ const PAGES: Record<string, { title: string; body: ReactNode }> = {
             <li><Link to="/#about">About the programme</Link></li>
             <li><Link to="/#how">How it works</Link></li>
             <li><Link to="/#roles">Who uses it</Link></li>
-            <li><Link to="/#modules">Module types</Link></li>
-            <li><Link to="/#tasks">Task catalogue</Link></li>
             <li><Link to="/#pictures">Reference pictures</Link></li>
             <li><Link to="/#data">What the app keeps track of</Link></li>
             <li><Link to="/#faq">Frequently asked questions</Link></li>
           </ul>
         </li>
-        <li><Link to="/sign-in">Sign in</Link></li>
+        <li><Link to="/modules-and-tasks">Modules and tasks</Link>
+          <ul>
+            <li><Link to="/modules-and-tasks">Module types</Link></li>
+            <li><Link to="/modules-and-tasks?tab=tasks">Task catalogue</Link></li>
+          </ul>
+        </li>
+        <li><Link to="/sign-in">Staff login</Link></li>
         <li>Website policies
           <ul>
             <li><Link to="/policies/copyright">Copyright policy</Link></li>
