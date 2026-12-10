@@ -13,6 +13,7 @@ import { CATALOGUE_TASKS, MODULE_LIST, PERFORMER_LABEL, STAGE_LABEL, capturedLab
 import type { PictureKind } from "../../reference/library";
 import { useSession } from "../auth/session";
 import { PageHead, Section, when } from "./components";
+import { FilterBar, Search, useParam } from "./filters";
 
 const errText = (e: unknown) => (e instanceof AdminError ? e.message : String(e));
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
@@ -449,14 +450,21 @@ export function OverridesPage() {
   const role = user!.role;
   const audit = useAudit();
   const sites = new Set(systemsFor(role).map((s) => s.siteCode));
-  const [kind, setKind] = useState<string | null>(null);
-  const all = audit.filter((a) => OVERRIDE_KINDS.includes(a.action) && sites.has(a.entity.split(" · ")[0]!));
+  const [kindParam, setKind] = useParam("kind");
+  const kind = kindParam || null;
+  const [q, setQ] = useParam("q");
+  const needle = q.trim().toLowerCase();
+  const all = audit.filter((a) => OVERRIDE_KINDS.includes(a.action) && sites.has(a.entity.split(" · ")[0]!)
+    && (!needle || `${a.entity} ${a.reason ?? ""} ${a.actor}`.toLowerCase().includes(needle)));
   const rows = kind ? all.filter((a) => a.action === kind) : all;
   return (
     <div className="stack">
       <PageHead title="Overrides" intro="Every time someone stepped outside the normal flow: placard overrides, dismissed alerts, tasks closed, rescheduled or reassigned. Each one carries a reason." />
+      <FilterBar count={`${rows.length} shown`}>
+        <Search label="Search" placeholder="Site code, task, person or reason" value={q} onChange={setQ} />
+      </FilterBar>
       <div className="row wrap" role="group" aria-label="Filter by kind">
-        <Chip active={!kind} onClick={() => setKind(null)}>All {all.length}</Chip>
+        <Chip active={!kind} onClick={() => setKind("")}>All {all.length}</Chip>
         {OVERRIDE_KINDS.map((k) => <Chip key={k} active={kind === k} onClick={() => setKind(k)}>{k} {all.filter((a) => a.action === k).length}</Chip>)}
       </div>
       {rows.length === 0 ? <EmptyState icon="check" title="No overrides" /> : (

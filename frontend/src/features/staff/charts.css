@@ -1,0 +1,49 @@
+/* Dashboard charts. One series colour: ochre, validated (chroma ≥ 0.1, lightness band, 3:1+ on the card). */
+.chart { --chart-series: #a16207; --chart-wash: rgba(161, 98, 7, 0.1); --chart-grid: var(--color-surface-raised); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.chart__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; }
+.chart__title { font-family: var(--font-body); font-size: var(--text-body); font-weight: var(--weight-semibold); letter-spacing: 0; margin: 0; }
+.chart__summary { margin: 0; max-width: 60ch; }
+.chart__toggle { background: none; border: none; padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); color: var(--color-primary); font: inherit; font-size: var(--text-small); font-weight: var(--weight-semibold); cursor: pointer; }
+.chart__toggle:hover { background: var(--color-surface-raised); }
+.chart__toggle:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.charts { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+
+/* Line */
+.tl { position: relative; width: 100%; }
+.tl svg { display: block; overflow: visible; }
+.tl svg:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: var(--radius-md); }
+.tl__grid { stroke: var(--chart-grid); stroke-width: 1; shape-rendering: crispEdges; }
+.tl__tick { fill: var(--color-text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tl__ref { stroke: var(--color-text-secondary); stroke-width: 1; shape-rendering: crispEdges; }
+.tl__area { fill: var(--chart-wash); }
+.tl__line { fill: none; stroke: var(--chart-series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tl__cross { stroke: var(--color-text-secondary); stroke-width: 1; shape-rendering: crispEdges; }
+.tl__dot { fill: var(--chart-series); stroke: var(--color-surface); stroke-width: 2; }
+.tl__reflabel { fill: var(--color-text); font-weight: var(--weight-semibold); }
+.tl__end { fill: var(--color-text); font-size: 12px; font-weight: var(--weight-semibold); }
+
+.tip { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); min-width: 140px;
+  background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: 0 4px 16px rgba(28, 25, 23, 0.08); pointer-events: none; }
+.tip strong { font-size: var(--text-body); }
+
+/* Horizontal bars */
+.bars { display: flex; flex-direction: column; gap: var(--space-1); }
+.bars__row { position: relative; }
+.bars__hit, .bars__refrow { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); color: inherit; text-decoration: none; }
+.bars__hit:hover, .bars__hit:focus-visible { background: var(--color-surface-raised); }
+.bars__hit:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.bars__label { display: flex; flex-direction: column; min-width: 0; }
+.bars__label > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The lane is the value axis: bar, reference line and value label all measure from it. 52px right room for the label. */
+.bars__lane { position: relative; display: block; height: 24px; margin-right: 52px; }
+.bars__lane--ref { height: 18px; }
+.bars__bar { position: absolute; left: 0; top: 4px; height: 16px; min-width: 2px; background: var(--chart-series); border-radius: 0 4px 4px 0; transition: filter 150ms; }
+.bars__bar--on { filter: brightness(1.15); }
+.bars__val { position: absolute; z-index: 1; background: var(--color-surface); padding: 0 2px; border-radius: 2px; top: 50%; transform: translateY(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bars__refline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-text-secondary); }
+.bars__ref { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.tip--bar { top: 100%; right: var(--space-2); margin-top: 2px; }
+
+@media (prefers-reduced-motion: reduce) { .bars__bar { transition: none; } }
+@media (forced-colors: active) { .tl__line { stroke: CanvasText; } .bars__bar, .tl__dot { background: CanvasText; fill: CanvasText; } }
+.bars__hit:hover .bars__val, .bars__hit:focus-visible .bars__val { background: var(--color-surface-raised); }

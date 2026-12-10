@@ -1,8 +1,11 @@
 import type { Role } from "@dewats/contracts";
 import { Link } from "react-router";
-import { Badge, Button, Card, Icon } from "../../ui";
+import { Badge, Button, Card } from "../../ui";
 import { JURISDICTION_LABEL, SYSTEMS, TIER_FROM, systemsFor, type DemoSystem } from "../../demo/data";
 import { useDemo } from "../../demo/store";
+import { complianceOver } from "../../demo/trends";
+import { useDashboardFilters } from "./filters";
+import { PerformanceCharts } from "./performance";
 import { showPhone, usePeople } from "../../demo/people";
 import { useSession } from "../auth/session";
 import { Compliance, PageHead, Section, StatTile, SystemsTable, TierBadge, systemById, when } from "./components";
@@ -83,10 +86,10 @@ function AdminDashboard() {
   const people = usePeople().filter((u) => u.active);
   const noPin = people.filter((u) => !u.pinSet);
   const noWa = people.filter((u) => !u.whatsapp);
+  const perf = useDashboardFilters(SYSTEMS);
   return (
     <div className="stack">
-      <PageHead overline="CDD Admin" title="Programme set-up" intro="Systems, people, the task catalogue and reference pictures, templates and defaults."
-        actions={<><Link to="/onboarding" className="btn btn--primary btn--md"><Icon name="plus" />Register system</Link><Link to="/users" className="btn btn--secondary btn--md"><Icon name="users" />Add user</Link></>} />
+      <PageHead overline="CDD Admin" title="Programme set-up" intro="Systems, people, the task catalogue and reference pictures, templates and defaults." />
       <div className="stats">
         <StatTile icon="modules" label="Systems" value={SYSTEMS.length} hint={`${active} monitoring active`} to="/systems" />
         <StatTile icon="plus" label="Awaiting walk-through" value={pending.length} tone={pending.length ? "warning" : undefined} hint="Registered, not active" to="/systems" />
@@ -94,6 +97,11 @@ function AdminDashboard() {
         <StatTile icon="users" label="Users" value={people.length} hint={`${noPin.length} without PIN yet`} to="/users" />
         <StatTile icon="shield" label="Support ending ≤ 60 d" value={ending.length} hint={`${pastSupport.length} past support (view-only)`} to="/systems" />
       </div>
+      <Section title="Performance">
+        {perf.bar}
+        <PerformanceCharts systems={perf.systems} overdue={demo.overdue} weeks={perf.weeks} rangeLabel={perf.rangeLabel} />
+        <SystemsTable systems={perf.systems} showArea compliance={(s) => complianceOver(s, perf.weeks)?.now ?? null} complianceLabel={`Compliance (${perf.rangeLabel})`} />
+      </Section>
       <div className="cols">
         <Section title="Catalogue changes to approve" link={{ to: "/catalogue", label: "Catalogue" }}>
           <div className="list">
@@ -135,23 +143,12 @@ function AdminDashboard() {
           </div>
         </Section>
       </div>
-      <div className="cols">
-        <Section title="People to follow up">
-          <div className="list">
-            {noPin.map((u) => <Card key={u.phone}><span className="small"><strong>{u.name}</strong> has not set a PIN yet ({showPhone(u.phone)})</span></Card>)}
-            {noWa.map((u) => <Card key={u.phone + "wa"}><span className="small"><strong>{u.name}</strong> has no WhatsApp consent: in-app notifications only</span></Card>)}
-          </div>
-        </Section>
-        <Section title="Shortcuts">
-          <div className="list">
-            <Link to="/settings" className="card card--interactive"><div className="row"><Icon name="settings" /><span><strong>Global defaults, WhatsApp templates, languages</strong></span></div></Link>
-            <Link to="/help/pictures" className="card card--interactive"><div className="row"><Icon name="picture" /><span><strong>Reference picture library</strong></span></div></Link>
-            <Link to="/audit" className="card card--interactive"><div className="row"><Icon name="list" /><span><strong>Full audit trail</strong></span></div></Link>
-            <Link to="/export" className="card card--interactive"><div className="row"><Icon name="file" /><span><strong>Data export</strong></span></div></Link>
-            <Link to="/overrides" className="card card--interactive"><div className="row"><Icon name="shield" /><span><strong>Overrides</strong></span></div></Link>
-          </div>
-        </Section>
-      </div>
+      <Section title="People to follow up">
+        <div className="list">
+          {noPin.map((u) => <Card key={u.phone}><span className="small"><strong>{u.name}</strong> has not set a PIN yet ({showPhone(u.phone)})</span></Card>)}
+          {noWa.map((u) => <Card key={u.phone + "wa"}><span className="small"><strong>{u.name}</strong> has no WhatsApp consent: in-app notifications only</span></Card>)}
+        </div>
+      </Section>
     </div>
   );
 }
@@ -222,21 +219,23 @@ function Trend({ now, before }: { now: number; before: number | null }) {
   if (before === null) return <span className="caption">—</span>;
   const d = Math.round((now - before) * 100);
   if (d === 0) return <span className="small">No change</span>;
-  return <span className={`small trend trend--${d > 0 ? "up" : "down"}`}>{d > 0 ? "▲ up" : "▼ down"} {Math.abs(d)} pts</span>;
+  return <span className={`small trend trend--${d > 0 ? "up" : "down"}`}>{d > 0 ? "▲ up" : "▼ down"} {Math.abs(d)} pt{Math.abs(d) === 1 ? "" : "s"}</span>;
 }
 
 function OfficialDashboard({ role }: { role: Role }) {
   const demo = useDemo();
-  const systems = systemsFor(role);
+  const f = useDashboardFilters(systemsFor(role));
+  const systems = f.systems;
+  const comp = (s: DemoSystem) => complianceOver(s, f.weeks);
   const ids = new Set(systems.map((s) => s.id));
   const from = TIER_FROM[role] ?? 0;
   const mine = demo.overdue.filter((o) => ids.has(o.systemId) && o.ageWorkingDays >= from);
   const problems = demo.inbox.filter((i) => ids.has(i.systemId) && i.kind === "problem_flag").sort((a, b) => b.at.localeCompare(a.at));
   const unresolved = problems.filter((p) => !p.resolved);
   const active = systems.filter((s) => s.status === "monitoring_active");
-  const avg = mean(active.map((s) => s.compliance30d));
-  const withPrev = active.filter((s) => s.compliancePrev30d != null);
-  const avgPrev = withPrev.length ? mean(withPrev.map((s) => s.compliancePrev30d!)) : null;
+  const avg = mean(active.map((s) => comp(s)!.now));
+  const befores = active.map((s) => comp(s)!.before).filter((b): b is number => b !== null);
+  const avgPrev = befores.length ? mean(befores) : null;
   const gapDays = 180;
   const isGap = (s: DemoSystem) => !s.lastReportOn || (Date.now() - new Date(s.lastReportOn).getTime()) / 86_400_000 > gapDays;
   const gaps = systems.filter(isGap);
@@ -244,12 +243,12 @@ function OfficialDashboard({ role }: { role: Role }) {
   const areas = [...new Set(systems.map((s) => String(s[level.key])))].map((area) => {
     const ss = systems.filter((s) => String(s[level.key]) === area);
     const act = ss.filter((s) => s.status === "monitoring_active");
-    const prev = act.filter((s) => s.compliancePrev30d != null);
+    const prev = act.map((s) => comp(s)!.before).filter((b): b is number => b !== null);
     const sIds = new Set(ss.map((s) => s.id));
     const od = demo.overdue.filter((o) => sIds.has(o.systemId));
     return {
-      area, total: ss.length, active: act.length, compliance: mean(act.map((s) => s.compliance30d)),
-      prev: prev.length ? mean(prev.map((s) => s.compliancePrev30d!)) : null,
+      area, total: ss.length, active: act.length, compliance: mean(act.map((s) => comp(s)!.now)),
+      prev: prev.length ? mean(prev) : null,
       overdue: od.length, escalated: od.filter((o) => o.ageWorkingDays >= 2).length,
       problems: demo.inbox.filter((i) => sIds.has(i.systemId) && i.kind === "problem_flag" && !i.resolved).length,
       gaps: ss.filter(isGap).length,
@@ -259,20 +258,22 @@ function OfficialDashboard({ role }: { role: Role }) {
     <div className="stack">
       <PageHead overline={`${ROLE_NAME[role]} · ${JURISDICTION_LABEL[role]}`} title="Are tasks happening?"
         intro={`You receive escalations from working day ${from} (${role === "state_admin" ? "Day 3" : "Day 2"}). ${role === "block_ulb" ? "Monitor systems in your jurisdiction." : "Oversight and overrides for your area."}`} />
+      {f.bar}
       <div className="stats">
         <StatTile icon="modules" label="Systems" value={systems.length} hint={`${active.length} monitoring active`} to="/systems" />
         <StatTile icon="alert" label={`Escalated to you (Day ${from}+)`} value={mine.length} tone={mine.length ? "error" : "success"} to="/escalations" />
-        <StatTile icon="dashboard" label="Compliance (30 d)" value={pct(avg)} tone={avg < 0.7 ? "warning" : "success"}
-          hint={avgPrev === null ? undefined : `${avg >= avgPrev ? "Up" : "Down"} ${Math.abs(Math.round((avg - avgPrev) * 100))} pts on the 30 days before`} href="#rollup" />
+        <StatTile icon="dashboard" label={`Compliance, ${f.rangeLabel}`} value={active.length ? pct(avg) : "—"} tone={active.length ? (avg < 0.7 ? "warning" : "success") : undefined}
+          hint={avgPrev === null || !active.length ? undefined : (() => { const d = Math.round((avg - avgPrev) * 100); return d === 0 ? "No change on the period before" : `${d > 0 ? "Up" : "Down"} ${Math.abs(d)} pt${Math.abs(d) === 1 ? "" : "s"} on the period before`; })()} href="#rollup" />
         <StatTile icon="flag" label="Problems acted on" value={`${problems.length - unresolved.length} / ${problems.length}`} hint={`${unresolved.length} still open`} href="#problems" />
         <StatTile icon="file" label="Reporting gaps" value={gaps.length} tone={gaps.length ? "warning" : undefined} hint={`No lab report in ${gapDays} days`} to="/reports" />
       </div>
+      <PerformanceCharts systems={systems} overdue={demo.overdue} weeks={f.weeks} rangeLabel={f.rangeLabel} />
       <section id="rollup" className="stack-sm">
         <Section title={`By ${level.label}`}>
           <div className="table-wrap">
             <table className="table">
               <caption className="sr-only">Compliance and open work by {level.label}, lowest compliance first</caption>
-              <thead><tr><th>{level.label}</th><th>Systems</th><th>Compliance (30 d)</th><th>Trend</th><th>Overdue</th><th>Day 2+</th><th>Open problems</th><th>Report gaps</th></tr></thead>
+              <thead><tr><th>{level.label}</th><th>Systems</th><th>Compliance</th><th>Trend</th><th>Overdue</th><th>Day 2+</th><th>Open problems</th><th>Report gaps</th></tr></thead>
               <tbody>{areas.map((a) => (
                 <tr key={a.area}>
                   <td className="strong">{a.area}</td>
@@ -287,7 +288,7 @@ function OfficialDashboard({ role }: { role: Role }) {
               ))}</tbody>
             </table>
           </div>
-          <p className="caption">Trend compares the last 30 days with the 30 days before. Lowest compliance first.</p>
+          <p className="caption">Compliance over the {f.rangeLabel}; trend compares it with the period before. Lowest compliance first.</p>
         </Section>
       </section>
       <div className="cols">
@@ -319,7 +320,7 @@ function OfficialDashboard({ role }: { role: Role }) {
         </section>
       </div>
       <Section title={`Systems in ${JURISDICTION_LABEL[role]}`} link={{ to: "/systems", label: "All" }}>
-        <SystemsTable systems={systems} showArea={role !== "block_ulb"} />
+        <SystemsTable systems={systems} showArea={role !== "block_ulb"} compliance={(s) => comp(s)?.now ?? null} complianceLabel={`Compliance (${f.rangeLabel})`} />
       </Section>
     </div>
   );

@@ -73,7 +73,12 @@ export function Compliance({ value }: { value: number }) {
 }
 
 /** Systems list (design doc "Supervisor dashboard" → Systems list); higher tiers see it filtered to their jurisdiction. */
-export function SystemsTable({ systems, showArea }: { systems: DemoSystem[]; showArea?: boolean }) {
+export function SystemsTable({ systems, showArea, compliance, complianceLabel = "Compliance (30 d)" }: {
+  systems: DemoSystem[]; showArea?: boolean;
+  /** Compliance for the period the page is filtered to; defaults to the last 30 days. */
+  compliance?: (s: DemoSystem) => number | null; complianceLabel?: string;
+}) {
+  if (!systems.length) return <p className="muted small">No systems match these filters.</p>;
   return (
     <div className="table-wrap">
       <table className="table">
@@ -85,7 +90,7 @@ export function SystemsTable({ systems, showArea }: { systems: DemoSystem[]; sho
             <th className="num">Capacity</th>
             <th>Mode</th>
             <th>Last sync</th>
-            <th>Compliance (30 d)</th>
+            <th>{complianceLabel}</th>
             <th className="num">Open problems</th>
             <th>Status</th>
           </tr>
@@ -102,7 +107,7 @@ export function SystemsTable({ systems, showArea }: { systems: DemoSystem[]; sho
               <td className="num small">{s.capacityKld} KLD</td>
               <td><ModeBadge mode={s.mode} /></td>
               <td><SyncBadge at={s.lastSyncAt} /></td>
-              <td>{s.status === "monitoring_active" ? <Compliance value={s.compliance30d} /> : <span className="caption">Not active yet</span>}</td>
+              <td>{s.status === "monitoring_active" ? <Compliance value={compliance?.(s) ?? s.compliance30d} /> : <span className="caption">Not active yet</span>}</td>
               <td className="num">{s.openProblems || "—"}</td>
               <td>
                 {s.status !== "monitoring_active" ? <Badge tone="accent">Walk-through</Badge>

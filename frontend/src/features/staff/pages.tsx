@@ -14,6 +14,7 @@ import { MODULES, REFERENCE_PICTURES, referenceUrl } from "../../reference/libra
 import { useSession } from "../auth/session";
 import { AddModuleTypeForm, AddTaskForm, HandoverCard, ParamsCard, ProposeChangeForm, downloadCsv } from "./admin";
 import { useAdmin } from "../../demo/admin";
+import { AreaSelect, FilterBar, Search, Select, areaMatch, useClearParams, useParam } from "./filters";
 import { ModeBadge, PageHead, Section, SyncBadge, SystemsTable, TierBadge, systemById, when } from "./components";
 
 export function useRole(): Role {
@@ -66,12 +67,34 @@ function RescheduleAction({ onSubmit }: { onSubmit: (date: string, reason: strin
 }
 
 // ── Systems ──────────────────────────────────────────────────────
+const STATUS_LABEL = { active: "Monitoring", walkthrough: "Awaiting walk-through", ended: "CDD support ended", overdue: "Has overdue tasks" } as const;
+const statusMatch = (s: DemoSystem, st: string) =>
+  !st || (st === "active" ? s.status === "monitoring_active" : st === "walkthrough" ? s.status !== "monitoring_active"
+    : st === "ended" ? new Date(s.supportEndsOn) < new Date() : st === "overdue" ? s.overdue > 0 : true);
+
 export function SystemsPage() {
   const role = useRole();
-  const systems = systemsFor(role);
+  const scope = systemsFor(role);
+  const [q, setQ] = useParam("q");
+  const [area, setArea] = useParam("area");
+  const [type, setType] = useParam("type");
+  const [status, setStatus] = useParam("status");
+  const clear = useClearParams(["q", "area", "type", "status"]);
+  const needle = q.trim().toLowerCase();
+  const systems = scope.filter((s) => areaMatch(s, area) && (!type || s.type === type) && statusMatch(s, status)
+    && (!needle || [s.siteCode, s.name, s.village, s.block, s.district, s.operator, s.supervisor].some((x) => x.toLowerCase().includes(needle))));
   return (
     <div className="stack">
       <PageHead overline={JURISDICTION_LABEL[role]} title="Systems" intro="Site code, type, capacity, operating mode, last sync, 30-day task compliance and open problems." />
+      <FilterBar count={`${systems.length} of ${scope.length} systems`} canClear={!!(q || area || type || status)} onClear={clear}>
+        <Search label="Search" placeholder="Site code, name, village or person" value={q} onChange={setQ} />
+        <AreaSelect systems={scope} value={area} onChange={setArea} />
+        <Select label="Type" value={type} onChange={setType}><option value="">All types</option><option value="dewats">DEWATS</option><option value="greywater">Greywater</option></Select>
+        <Select label="Status" value={status} onChange={setStatus}>
+          <option value="">Any status</option>
+          {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </Select>
+      </FilterBar>
       <SystemsTable systems={systems} showArea={role !== "supervisor" && role !== "block_ulb"} />
     </div>
   );
@@ -675,7 +698,9 @@ export function ReportsPage() {
   const [uploading, setUploading] = useState(false);
   const systems = systemsFor(role);
   const ids = new Set(systems.map((s) => s.id));
+  const [site, setSite] = useParam("site");
   const reports = demo.reports.filter((r) => ids.has(r.systemId));
+  const shown = reports.filter((r) => !site || r.systemId === site);
   const latest = (sid: string) => reports.filter((r) => r.systemId === sid).map((r) => r.sampleDate).sort().at(-1) ?? null;
   const gaps = systems.filter((s) => { const d = latest(s.id); return !d || (Date.now() - new Date(d).getTime()) / 86_400_000 > CONFIG_DEFAULTS.reportingGapDays; });
   return (
@@ -684,16 +709,22 @@ export function ReportsPage() {
         actions={can("reports.upload") && !uploading ? <Button icon="plus" onClick={() => setUploading(true)}>Upload report</Button> : undefined} />
       {uploading && <UploadReportForm systems={systems} onDone={(r) => { setUploading(false); if (r) navigate(`/reports/${r.id}`); }} />}
       {gaps.length > 0 && <Banner>Reporting gap: no report in {CONFIG_DEFAULTS.reportingGapDays} days for {gaps.map((g) => g.siteCode).join(", ")}.</Banner>}
+      <FilterBar count={`${shown.length} of ${reports.length} reports`} canClear={!!site} onClear={() => setSite("")}>
+        <Select label="System" value={site} onChange={setSite}>
+          <option value="">All systems</option>
+          {systems.map((s) => <option key={s.id} value={s.id}>{s.siteCode} · {s.name}</option>)}
+        </Select>
+      </FilterBar>
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>Site</th><th>Lab</th><th>Sample date</th><th>Period</th><th>Sampling points</th><th>Uploaded by</th><th><span className="sr-only">Open</span></th></tr></thead>
-          <tbody>{reports.map((r) => (
+          <tbody>{shown.map((r) => (
             <tr key={r.id}><td className="strong">{systemById(r.systemId).siteCode}</td><td className="small">{r.lab}</td><td className="small">{r.sampleDate}</td><td className="small">{r.period}</td>
               <td className="small">{r.points.join(", ")}</td><td className="small">{r.uploadedBy}</td>
               <td><Link to={`/reports/${r.id}`} className="btn btn--secondary btn--sm">Read report<span className="sr-only">: {systemById(r.systemId).siteCode}, sampled {r.sampleDate}</span></Link></td></tr>
           ))}</tbody>
         </table>
-        {reports.length === 0 && <p className="muted small" style={{ padding: "var(--space-4)" }}>No reports yet.</p>}
+        {shown.length === 0 && <p className="muted small" style={{ padding: "var(--space-4)" }}>{reports.length ? "No reports for this system." : "No reports yet."}</p>}
       </div>
     </div>
   );
@@ -756,18 +787,41 @@ export function AuditPage() {
   const role = useRole();
   const own = role === "supervisor";
   const all = useAudit();
-  const rows = own ? all.filter((a) => /KA-DEMO-000[123]/.test(a.entity)) : all;
+  const visible = own ? all.filter((a) => /KA-DEMO-000[123]/.test(a.entity)) : all;
+  const [q, setQ] = useParam("q");
+  const [action, setAction] = useParam("action");
+  const [who, setWho] = useParam("who");
+  const [from, setFrom] = useParam("from");
+  const [to, setTo] = useParam("to");
+  const clear = useClearParams(["q", "action", "who", "from", "to"]);
+  const needle = q.trim().toLowerCase();
+  const rows = visible.filter((a) => (!action || a.action === action) && (!who || a.actor === who)
+    && (!from || a.at.slice(0, 10) >= from) && (!to || a.at.slice(0, 10) <= to)
+    && (!needle || `${a.entity} ${a.reason ?? ""} ${a.action} ${a.actor}`.toLowerCase().includes(needle)));
   const exportCsv = () => downloadCsv(`dewats-audit-${new Date().toISOString().slice(0, 10)}.csv`,
     [["When", "Who", "Action", "Record", "Reason"], ...rows.map((a) => [a.at, a.actor, a.action, a.entity, a.reason])]);
   return (
     <div className="stack">
       <PageHead title={own ? "Audit trail · your systems" : "Audit trail"} intro="Immutable record of every completion, override, escalation, hand-over, user and catalogue change."
-        actions={role === "cdd_admin" ? <Button variant="secondary" icon="file" onClick={exportCsv}>Export CSV</Button> : undefined} />
+        actions={role === "cdd_admin" ? <Button variant="secondary" icon="file" onClick={exportCsv} disabled={!rows.length}>{rows.length === visible.length ? "Export CSV" : `Export ${rows.length} shown`}</Button> : undefined} />
+      <FilterBar count={`${rows.length} of ${visible.length} entries`} canClear={!!(q || action || who || from || to)} onClear={clear}>
+        <Search label="Search" placeholder="Site code, task, person or reason" value={q} onChange={setQ} />
+        <Select label="Action" value={action} onChange={setAction}>
+          <option value="">All actions</option>
+          {[...new Set(visible.map((a) => a.action))].sort().map((a) => <option key={a} value={a}>{a}</option>)}
+        </Select>
+        <Select label="Who" value={who} onChange={setWho}>
+          <option value="">Anyone</option>
+          {[...new Set(visible.map((a) => a.actor))].sort().map((a) => <option key={a} value={a}>{a}</option>)}
+        </Select>
+        <label className="filters__item"><span className="filters__label">From</span><input className="input input--sm" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="filters__item"><span className="filters__label">To</span><input className="input input--sm" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+      </FilterBar>
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Reason</th></tr></thead>
           <tbody>{rows.map((a, n) => (
-            <tr key={n}><td className="small">{when(a.at)}</td><td className="small">{a.actor}</td><td className="strong small">{a.action}</td><td className="small">{a.entity}</td><td className="small muted">{a.reason ?? "—"}</td></tr>
+            <tr key={`${a.at}-${n}`}><td className="small">{when(a.at)}</td><td className="small">{a.actor}</td><td className="strong small">{a.action}</td><td className="small">{a.entity}</td><td className="small muted">{a.reason ?? "—"}</td></tr>
           ))}</tbody>
         </table>
       </div>
