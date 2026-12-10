@@ -174,6 +174,13 @@ function useDemoState() {
       if (o) addAudit({ actor: by, action: OVERRIDE_ACTION.reschedule, entity: `${siteOf(o.systemId)} · ${o.module} · ${o.task}`, reason: `To ${newDate}: ${reason}` });
       note(`Task rescheduled to ${newDate}`);
     },
+    /** An official nudges the supervisor about an escalated task: shown on the task, logged. */
+    remindSupervisor(id: string, text: string, by: string, role: string) {
+      const o = overdue.find((x) => x.id === id);
+      setOverdue((list) => list.map((x) => (x.id === id ? { ...x, reminders: [...(x.reminders ?? []), { by, role, text, at: new Date().toISOString() }] } : x)));
+      if (o) addAudit({ actor: by, action: "Reminded supervisor", entity: `${siteOf(o.systemId)} · ${o.module} · ${o.task}`, reason: text });
+      note("Reminder sent to the supervisor");
+    },
     bookVendor(id: string, v: { name: string; date: string; phone?: string }, by: string) {
       const t = longTasks.find((x) => x.id === id);
       setLongTasks((l) => l.map((x) => (x.id === id ? { ...x, vendorBooked: true, vendor: { ...v, by } } : x)));

@@ -193,10 +193,14 @@ export function EscalationsPage() {
   const ids = new Set(systemsFor(role).map((s) => s.id));
   const from = TIER_FROM[role] ?? 0;
   const items = demo.overdue.filter((o) => ids.has(o.systemId) && o.ageWorkingDays >= from).sort((a, b) => b.ageWorkingDays - a.ageWorkingDays);
+  // Officials are told from Day 2 so they can push for action: they remind or call; the supervisor closes the task.
+  const official = role === "block_ulb" || role === "district_admin" || role === "state_admin";
+  const people = usePeople();
+  const phoneOf = (name: string) => people.find((p) => p.name === name && p.active)?.phone;
   return (
     <div className="stack">
       <PageHead overline={JURISDICTION_LABEL[role]} title="Escalation queue"
-        intro={`Overdue tasks by age. Day 0 at 18:00 on the due date → Day 1 supervisor reminder → Day 2 Block / ULB and District → Day 3 State. Sundays are skipped.${from ? ` You see tasks from Day ${from}.` : ""}`} />
+        intro={`Overdue tasks by age. Day 0 at 18:00 on the due date → Day 1 supervisor reminder → Day 2 Block / ULB and District → Day 3 State. Sundays are skipped.${from ? ` You see tasks from Day ${from}.` : ""}${role === "block_ulb" ? " Remind or call the supervisor; the supervisor closes or reassigns the task, and District can reschedule it." : ""}`} />
       {items.length === 0 && <EmptyState icon="check" title="Nothing overdue" />}
       <div className="list">
         {items.map((o) => {
@@ -207,7 +211,8 @@ export function EscalationsPage() {
                 <div className="item__main">
                   <div className="row wrap"><TierBadge age={o.ageWorkingDays} /><span className="caption">{o.ageWorkingDays} working day{o.ageWorkingDays === 1 ? "" : "s"} late</span></div>
                   <strong>{o.task}</strong>
-                  <span className="caption"><Link to={`/systems/${s.id}`}>{s.siteCode}</Link> · {o.module} · due {o.dueDate} · operator {s.operator}</span>
+                  <span className="caption"><Link to={`/systems/${s.id}`}>{s.siteCode}</Link> · {o.module} · due {o.dueDate} · operator {s.operator} · supervisor {s.supervisor}</span>
+                  {o.reminders?.map((r, n) => <span key={n} className="small reminder"><strong>{r.by}</strong> ({r.role}) reminded the supervisor · {when(r.at)}: {r.text}</span>)}
                 </div>
                 <div className="item__actions">
                   {can("tasks.review", s.id) && <>
@@ -215,7 +220,10 @@ export function EscalationsPage() {
                     <InlineAction label="Reassign" placeholder="Operator name" onSubmit={(r) => demo.reassignOverdue(o.id, r, user!.name)} />
                   </>}
                   {can("overrides", s.id) && <RescheduleAction onSubmit={(d, r) => demo.rescheduleOverdue(o.id, d, r, user!.name)} />}
-                  {!can("tasks.review", s.id) && !can("overrides", s.id) && <Badge>View only</Badge>}
+                  {official && <>
+                    <InlineAction label="Remind supervisor" placeholder="e.g. Please get this done by tomorrow" onSubmit={(t) => demo.remindSupervisor(o.id, t, user!.name, ROLE_LABEL[role])} />
+                    {phoneOf(s.supervisor) && <a className="btn btn--ghost btn--sm" href={`tel:${phoneOf(s.supervisor)}`}>Call supervisor<span className="sr-only"> {s.supervisor}</span></a>}
+                  </>}
                 </div>
               </div>
             </Card>

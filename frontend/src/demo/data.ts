@@ -117,6 +117,8 @@ export interface DemoOverdue {
   /** Working days since the due date: 0 = due today 18:00. Tier reached = min(age, 3). */
   ageWorkingDays: number;
   reason?: string;
+  /** Reminders from Block / ULB, District or State officials to the supervisor. */
+  reminders?: { by: string; role: string; text: string; at: string }[];
 }
 
 export const OVERDUE: DemoOverdue[] = [

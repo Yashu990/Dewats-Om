@@ -105,3 +105,4 @@
 .filters__clear:hover { background: var(--color-surface-raised); }
 .filters__count { margin-left: auto; align-self: center; }
 .filters .caption { color: var(--color-text-secondary); }
+.reminder { display: block; margin-top: var(--space-1); padding: var(--space-1) var(--space-2); border-left: 2px solid var(--color-accent); background: var(--color-bg); }

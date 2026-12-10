@@ -90,3 +90,5 @@ img { max-width: 100%; display: block; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;
 }
+/* Links inside a line of text need more than colour to stand out (WCAG 1.4.1). */
+.caption a, .reminder a { text-decoration: underline; text-underline-offset: 2px; }
