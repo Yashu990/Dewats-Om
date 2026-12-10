@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import { Link } from "react-router";
 import { Card } from "../../ui";
 import { CATALOGUE_TASKS, MODULE_LIST } from "../../catalogue/catalogue";
-import { DataEntities, ReferenceGallery } from "../catalogue/components";
+import { DataEntities } from "../catalogue/components";
+import { CountUp, IconCards, PictureViewer, StepTimeline, Track, useRevealOnScroll, type CardItem, type Step, type Stop } from "./visuals";
 import { REFERENCE_PICTURES } from "../../reference/library";
 import { FeatureCarousel, type Feature } from "./FeatureCarousel";
 import { PortalLayout } from "./PortalLayout";
@@ -28,37 +30,45 @@ const FEATURES: Feature[] = [
   { src: "offline", w: 1014, h: 494, title: "Online and offline operation", text: "Capture data online and continue offline at the site; records sync automatically when back online." },
 ];
 
-const LOOP: { title: string; text: string }[] = [
-  { title: "Registration", text: "Each treatment system is registered with its design capacity (KLD) and its chain of modules, from inlet to outlet." },
-  { title: "Scheduling", text: "Each module brings its own operation and maintenance tasks; the app schedules them for the operator." },
-  { title: "Work on site", text: "The operator scans the module's QR placard, follows the reference pictures, and records a photo, readings and an optional voice-note." },
-  { title: "Review", text: "The supervisor compares the photo with the reference picture and accepts it or returns it with a comment." },
-  { title: "Escalation", text: "A task not done on time is escalated up the government hierarchy until someone acts." },
+const LOOP: Step[] = [
+  { icon: "plus", title: "Register", text: "Each system is registered with its design capacity (KLD) and its chain of modules, inlet to outlet." },
+  { icon: "today", title: "Schedule", text: "Each module brings its own O&M tasks; the app schedules them for the operator." },
+  { icon: "qr", title: "Work on site", text: "The operator scans the module's QR placard, follows the pictures, and records a photo, readings and a voice-note." },
+  { icon: "check", title: "Review", text: "The supervisor compares the photo with the reference picture and accepts it or returns it." },
+  { icon: "bell", title: "Escalate", text: "A task not done on time goes up the government hierarchy until someone acts." },
 ];
 
-const ESCALATION: [string, string, string][] = [
-  ["Day 0", "Due", "Task not done by 18:00 on its due date."],
-  ["Day 1", "Supervisor", "Reminder to the supervisor of the system."],
-  ["Day 2", "Block / ULB and District", "Officials for the area are informed and can act."],
-  ["Day 3", "State", "State administrators see the task with its full history."],
+const ESCALATION: Stop[] = [
+  { tag: "Day 0", icon: "history", title: "Due", text: "Task not done by 18:00 on its due date." },
+  { tag: "Day 1", icon: "me", title: "Supervisor", text: "Reminder to the supervisor of the system." },
+  { tag: "Day 2", icon: "users", title: "Block / ULB and District", text: "Officials for the area are informed and can act." },
+  { tag: "Day 3", icon: "shield", title: "State", text: "State administrators see the task with its full history." },
 ];
 
-const ROLES: [string, string][] = [
-  ["Operator", "Does the scheduled tasks with photos, readings and voice-notes; flags problems; records daily inflow."],
-  ["Supervisor (GP / ULB)", "Reviews completed work, answers voice-notes and problem flags, handles escalations on Day 0–1, does the site walk-through."],
-  ["CDD Engineer", "Acts on technical alerts, plans desludging and servicing, tunes system parameters, supports hand-over."],
-  ["CDD Admin", "Registers systems, owns the task catalogue and reference pictures, manages users, records hand-over."],
-  ["Block / ULB official", "Monitors systems in the block or urban local body; receives escalations from Day 2."],
-  ["District administrator", "Oversees the district; receives escalations from Day 2 and can override."],
-  ["State administrator", "Oversees the state; receives escalations from Day 3 and can override."],
+const HANDOVER: Stop[] = [
+  { tag: "1", icon: "plus", title: "Onboarding", text: "CDD registers the system, builds its module train and prints the QR placards." },
+  { tag: "2", icon: "qr", title: "Walk-through", text: "The supervisor fixes and scans each placard, takes baseline photos and starts monitoring." },
+  { tag: "3", icon: "file", title: "Hand-over", text: "Handed over to the Gram Panchayat or urban local body on a recorded date." },
+  { tag: "4", icon: "wrench", title: "Support period", text: "CDD supports the system for 12 months by default, with full rights." },
+  { tag: "5", icon: "shield", title: "Local ownership", text: "CDD can still view and advise, but no longer changes parameters or closes tasks." },
 ];
 
-const HANDOVER: [string, string][] = [
-  ["Onboarding", "CDD registers the system, builds its module train and prints the QR placards."],
-  ["Walk-through", "The supervisor fixes and scans each placard, takes baseline photos and starts monitoring."],
-  ["Hand-over", "The system is handed over to the Gram Panchayat or urban local body on a recorded date."],
-  ["Support period", "CDD supports the system for 12 months by default, with full rights."],
-  ["Local ownership", "After the support period, CDD can view and advise but cannot change parameters or close tasks."],
+const ROLES: CardItem[] = [
+  { icon: "wrench", title: "Operator", text: "Does the scheduled tasks with photos, readings and voice-notes; flags problems; records daily inflow." },
+  { icon: "inbox", title: "Supervisor (GP / ULB)", text: "Reviews completed work, answers voice-notes and problem flags, handles escalations on Day 0–1." },
+  { icon: "settings", title: "CDD Engineer", text: "Acts on technical alerts, plans desludging and servicing, tunes system parameters." },
+  { icon: "users", title: "CDD Admin", text: "Registers systems, owns the task catalogue and reference pictures, manages users." },
+  { icon: "dashboard", title: "Block / ULB official", text: "Monitors systems in the block or urban local body; receives escalations from Day 2." },
+  { icon: "bell", title: "District administrator", text: "Oversees the district; receives escalations from Day 2 and can override." },
+  { icon: "shield", title: "State administrator", text: "Oversees the state; receives escalations from Day 3 and can override." },
+];
+
+const PRINCIPLES: CardItem[] = [
+  { icon: "qr", title: "Proof at the module", text: "A QR placard on every module confirms the operator is there; photos carry time and location." },
+  { icon: "wifiOff", title: "Works without network", text: "Online first, with automatic offline fallback." },
+  { icon: "picture", title: "Pictures for every step", text: "Reference pictures from the O&M manual for every module and task, for low-literacy use." },
+  { icon: "mic", title: "Voice-notes in the local language", text: "Every voice-note is transcribed, with an English translation." },
+  { icon: "history", title: "Complete audit trail", text: "Every completion, override and change is recorded and cannot be edited." },
 ];
 
 const FAQ: { q: string; a: string }[] = [
@@ -74,8 +84,10 @@ function Section({ id, title, intro, children }: { id: string; title: string; in
   return (
     <section id={id} className="gov-section" aria-labelledby={`${id}-h`}>
       <div className="portal__wrap">
-        <h2 id={`${id}-h`}>{title}</h2>
-        {intro && <p className="gov-section__intro">{intro}</p>}
+        <div className="gov-section__head reveal">
+          <h2 id={`${id}-h`}>{title}</h2>
+          {intro && <p className="gov-section__intro">{intro}</p>}
+        </div>
         {children}
       </div>
     </section>
@@ -83,9 +95,11 @@ function Section({ id, title, intro, children }: { id: string; title: string; in
 }
 
 export function HomePage() {
+  const main = useRef<HTMLElement>(null);
+  useRevealOnScroll(main);
   return (
     <PortalLayout>
-      <main>
+      <main ref={main}>
         <section className="gov-hero" aria-labelledby="intro-h">
           <picture>
             <source media="(max-width: 767px)" srcSet="/home/hero-phone.webp" type="image/webp" />
@@ -108,10 +122,10 @@ export function HomePage() {
                 and escalates any task not done on time up the government hierarchy.
               </p>
               <ul className="gov-facts">
-                <li><strong>{MODULE_LIST.length}</strong> module types</li>
-                <li><strong>{CATALOGUE_TASKS.length}</strong> maintenance tasks</li>
-                <li><strong>{REFERENCE_PICTURES.length}</strong> reference pictures</li>
-                <li><strong>7</strong> user roles</li>
+                <li><strong><CountUp to={MODULE_LIST.length} /></strong> module types</li>
+                <li><strong><CountUp to={CATALOGUE_TASKS.length} /></strong> maintenance tasks</li>
+                <li><strong><CountUp to={REFERENCE_PICTURES.length} /></strong> reference pictures</li>
+                <li><strong><CountUp to={ROLES.length} /></strong> user roles</li>
               </ul>
             </div>
             <div className="gov-side">
@@ -141,57 +155,33 @@ export function HomePage() {
 
         <Section id="about" title="About the programme"
           intro="Decentralised wastewater treatment systems (DEWATS) and greywater systems need little energy and few machines, but they do need regular, simple care. Where that care stops, a system fails slowly: chambers fill with sludge, outlets turn bad, and nobody notices until it overflows.">
-          <div className="gov-two">
-            <div>
-              <h3>What the monitoring system does</h3>
-              <ol className="gov-steps">
-                {LOOP.map((l) => <li key={l.title}><strong>{l.title}</strong>{l.text}</li>)}
-              </ol>
-            </div>
-            <div>
-              <h3>Principles</h3>
-              <ul className="gov-steps">
-                <li><strong>Proof at the module</strong>A QR placard on every module confirms the operator is at that module; photos carry time and location.</li>
-                <li><strong>Works without network</strong>Online first, with automatic offline fallback.</li>
-                <li><strong>Pictures for every step</strong>Reference pictures from the O&amp;M manual for every module and task, for low-literacy use.</li>
-                <li><strong>Voice-notes in the local language</strong>Every voice-note is transcribed, with an English translation.</li>
-                <li><strong>Complete audit trail</strong>Every completion, override and change is recorded and cannot be edited.</li>
-              </ul>
-            </div>
-          </div>
+          <h3 className="gov-sub reveal">Principles</h3>
+          <IconCards items={PRINCIPLES} label="Principles" className="icards--5" />
         </Section>
 
-        <Section id="how" title="How it works" intro="Missed tasks are escalated in working days, with Sundays skipped. Every step is written to the audit trail.">
-          <div className="gov-two">
-            <div className="gov-table-wrap">
-              <table className="gov-table">
-                <caption className="caption" style={{ textAlign: "left", paddingBottom: "var(--space-2)" }}>Escalation of a missed task</caption>
-                <thead><tr><th scope="col">When</th><th scope="col">Who is informed</th><th scope="col">What happens</th></tr></thead>
-                <tbody>{ESCALATION.map(([d, w, t]) => <tr key={d}><td>{d}</td><td>{w}</td><td>{t}</td></tr>)}</tbody>
-              </table>
+        <Section id="how" title="How it works" intro="Five steps keep every system cared for. Every step is written to the audit trail.">
+          <StepTimeline steps={LOOP} label="How the monitoring system works" />
+          <div className="gov-two gov-tracks">
+            <div className="reveal">
+              <h3 className="gov-sub">When a task is missed</h3>
+              <p className="muted small">Escalation counts working days; Sundays are skipped.</p>
+              <Track stops={ESCALATION} label="Escalation of a missed task" />
             </div>
-            <div className="gov-table-wrap">
-              <table className="gov-table">
-                <caption className="caption" style={{ textAlign: "left", paddingBottom: "var(--space-2)" }}>From construction to local ownership</caption>
-                <thead><tr><th scope="col">Stage</th><th scope="col">What happens</th></tr></thead>
-                <tbody>{HANDOVER.map(([s, t]) => <tr key={s}><td>{s}</td><td>{t}</td></tr>)}</tbody>
-              </table>
+            <div className="reveal">
+              <h3 className="gov-sub">From construction to local ownership</h3>
+              <p className="muted small">How a system moves from CDD to the Gram Panchayat or urban local body.</p>
+              <Track stops={HANDOVER} label="From construction to local ownership" />
             </div>
           </div>
         </Section>
 
         <Section id="roles" title="Who uses it" intro="Each person sees only the systems for their role and area. The same account works on web, Android and iOS.">
-          <div className="gov-table-wrap">
-            <table className="gov-table">
-              <thead><tr><th scope="col">Role</th><th scope="col">Responsibilities in the app</th></tr></thead>
-              <tbody>{ROLES.map(([r, t]) => <tr key={r}><th scope="row">{r}</th><td>{t}</td></tr>)}</tbody>
-            </table>
-          </div>
+          <IconCards items={ROLES} label="Roles" />
         </Section>
 
         <Section id="pictures" title="Reference pictures"
-          intro="From the DEWATS operation and maintenance manual. They are shown with every task, and open on the phone without network.">
-          <ReferenceGallery />
+          intro="From the DEWATS operation and maintenance manual. They are shown with every task, and open on the phone without network. Select a picture to see it larger.">
+          <PictureViewer />
         </Section>
 
         <Section id="data" title="What the system keeps track of"
@@ -201,7 +191,7 @@ export function HomePage() {
 
         <Section id="faq" title="Frequently asked questions">
           <div className="gov-faq">
-            {FAQ.map((f) => <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>)}
+            {FAQ.map((f) => <details key={f.q} className="reveal"><summary>{f.q}</summary><p>{f.a}</p></details>)}
           </div>
         </Section>
       </main>

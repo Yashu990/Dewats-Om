@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from "react-router";
 import { LANGUAGES, setLanguage } from "../../i18n";
 import { useSession } from "../auth/session";
 import { LAST_UPDATED, SITE } from "./site";
+import { BackToTop } from "./visuals";
 import "./portal.css";
 
 /**
@@ -137,7 +138,12 @@ export function PortalLayout({ children }: { children: ReactNode }) {
         </div>
       )}
       <div id="main" tabIndex={-1} className="portal__main">{children}</div>
+      <BackToTop />
       <footer className="portal__foot">
+        <div className="portal__wrap portal__foot-brand">
+          <img src="/brand/dewats-om-logo.png" alt="DEWATS O&M — Operation and Maintenance" width={119} height={48} loading="lazy" />
+          <p>Digital operation and maintenance monitoring for decentralised wastewater and greywater treatment systems: plan, operate, maintain, monitor and comply.</p>
+        </div>
         <div className="portal__wrap portal__foot-cols">
           <div>
             <h2>Website policies</h2>
