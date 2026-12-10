@@ -1,11 +1,11 @@
 import type { Role } from "@dewats/contracts";
 import { Link } from "react-router";
 import { Badge, Button, Card, Icon } from "../../ui";
-import { JURISDICTION_LABEL, LONG_TASKS, SYSTEMS, TIER_FROM, systemsFor } from "../../demo/data";
+import { JURISDICTION_LABEL, SYSTEMS, TIER_FROM, systemsFor, type DemoSystem } from "../../demo/data";
 import { useDemo } from "../../demo/store";
 import { showPhone, usePeople } from "../../demo/people";
 import { useSession } from "../auth/session";
-import { PageHead, Section, StatTile, SystemsTable, TierBadge, systemById, when } from "./components";
+import { Compliance, PageHead, Section, StatTile, SystemsTable, TierBadge, systemById, when } from "./components";
 
 const ROLE_NAME: Record<Role, string> = {
   cdd_admin: "CDD Admin", cdd_engineer: "CDD Engineer", operator: "Operator", supervisor: "Supervisor",
@@ -41,7 +41,7 @@ function SupervisorDashboard() {
         <StatTile icon="check" label="Waiting for review" value={review.length} tone={review.length ? "warning" : undefined} hint="Accept or return" to="/review" />
         <StatTile icon="inbox" label="Inbox" value={inbox.length} tone={inbox.length ? "warning" : undefined} hint="Voice-notes and problem flags" to="/inbox" />
         <StatTile icon="bell" label="Open alerts" value={alerts.length} hint="Readings, overrides, sync" to="/alerts" />
-        <StatTile icon="dashboard" label="Compliance (30 d)" value={`${Math.round(avg * 100)}%`} hint={`${systems.length} systems`} />
+        <StatTile icon="dashboard" label="Compliance (30 d)" value={`${Math.round(avg * 100)}%`} hint={`${systems.length} systems`} to="/systems" />
       </div>
       <Section title="Systems you supervise" link={{ to: "/systems", label: "All systems" }}>
         <SystemsTable systems={systems} />
@@ -89,10 +89,10 @@ function AdminDashboard() {
         actions={<><Link to="/onboarding" className="btn btn--primary btn--md"><Icon name="plus" />Register system</Link><Link to="/users" className="btn btn--secondary btn--md"><Icon name="users" />Add user</Link></>} />
       <div className="stats">
         <StatTile icon="modules" label="Systems" value={SYSTEMS.length} hint={`${active} monitoring active`} to="/systems" />
-        <StatTile icon="plus" label="Awaiting walk-through" value={pending.length} tone={pending.length ? "warning" : undefined} hint="Registered, not active" />
+        <StatTile icon="plus" label="Awaiting walk-through" value={pending.length} tone={pending.length ? "warning" : undefined} hint="Registered, not active" to="/systems" />
         <StatTile icon="book" label="Catalogue proposals" value={demo.proposals.length} tone={demo.proposals.length ? "warning" : undefined} hint="From CDD Engineer" to="/catalogue" />
         <StatTile icon="users" label="Users" value={people.length} hint={`${noPin.length} without PIN yet`} to="/users" />
-        <StatTile icon="shield" label="Support ending ≤ 60 d" value={ending.length} hint={`${pastSupport.length} past support (view-only)`} />
+        <StatTile icon="shield" label="Support ending ≤ 60 d" value={ending.length} hint={`${pastSupport.length} past support (view-only)`} to="/systems" />
       </div>
       <div className="cols">
         <Section title="Catalogue changes to approve" link={{ to: "/catalogue", label: "Catalogue" }}>
@@ -146,7 +146,9 @@ function AdminDashboard() {
           <div className="list">
             <Link to="/settings" className="card card--interactive"><div className="row"><Icon name="settings" /><span><strong>Global defaults, WhatsApp templates, languages</strong></span></div></Link>
             <Link to="/help/pictures" className="card card--interactive"><div className="row"><Icon name="picture" /><span><strong>Reference picture library</strong></span></div></Link>
-            <Link to="/audit" className="card card--interactive"><div className="row"><Icon name="list" /><span><strong>Full audit trail and data export</strong></span></div></Link>
+            <Link to="/audit" className="card card--interactive"><div className="row"><Icon name="list" /><span><strong>Full audit trail</strong></span></div></Link>
+            <Link to="/export" className="card card--interactive"><div className="row"><Icon name="file" /><span><strong>Data export</strong></span></div></Link>
+            <Link to="/overrides" className="card card--interactive"><div className="row"><Icon name="shield" /><span><strong>Overrides</strong></span></div></Link>
           </div>
         </Section>
       </div>
@@ -158,13 +160,14 @@ function AdminDashboard() {
 function EngineerDashboard() {
   const demo = useDemo();
   const technical = demo.alerts.filter((a) => a.technical && !a.resolved);
-  const soon = LONG_TASKS.filter((t) => (new Date(t.due).getTime() - Date.now()) / 86_400_000 <= 30);
+  const planned = demo.longTasks.filter((t) => !t.done);
+  const soon = planned.filter((t) => !t.vendorBooked && (new Date(t.due).getTime() - Date.now()) / 86_400_000 <= 30);
   return (
     <div className="stack">
       <PageHead overline="CDD Engineer" title="Plant performance" intro="Technical alerts, upcoming desludging and servicing, per-system parameters and lab reports." />
       <div className="stats">
         <StatTile icon="bell" label="Technical alerts" value={technical.length} tone={technical.length ? "error" : "success"} hint="Sludge, pressure, flow, UV, pumps" to="/alerts" />
-        <StatTile icon="wrench" label="Due in 30 days" value={soon.length} tone={soon.length ? "warning" : undefined} hint="Book service providers" to="/maintenance" />
+        <StatTile icon="wrench" label="To book, due ≤ 30 d" value={soon.length} tone={soon.length ? "warning" : undefined} hint="Vendor not booked yet" to="/maintenance" />
         <StatTile icon="modules" label="Overloaded systems" value={SYSTEMS.filter((s) => s.mode === "overloaded").length} hint="Load above design flow" to="/systems" />
         <StatTile icon="file" label="Lab reports" value={demo.reports.length} hint={`${SYSTEMS.filter((s) => !s.lastReportOn).length} systems never reported`} to="/reports" />
       </div>
@@ -184,7 +187,7 @@ function EngineerDashboard() {
         </Section>
         <Section title="Desludging, media cleaning, servicing" link={{ to: "/maintenance", label: "Planning" }}>
           <div className="list">
-            {LONG_TASKS.map((t) => (
+            {planned.map((t) => (
               <Card key={t.id}>
                 <div className="item">
                   <div className="item__main">
@@ -205,31 +208,116 @@ function EngineerDashboard() {
   );
 }
 
-// ── Block / ULB, District, State: supervisor view filtered to jurisdiction ──
+// ── Block / ULB, District, State: roll-ups for their jurisdiction ──
+/** Roll-up level: a Block official compares GPs / wards, a District admin blocks, the State districts. */
+const ROLLUP: Partial<Record<Role, { key: keyof DemoSystem; label: string }>> = {
+  block_ulb: { key: "village", label: "GP / ward" },
+  district_admin: { key: "block", label: "Block / ULB" },
+  state_admin: { key: "district", label: "District" },
+};
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+function Trend({ now, before }: { now: number; before: number | null }) {
+  if (before === null) return <span className="caption">—</span>;
+  const d = Math.round((now - before) * 100);
+  if (d === 0) return <span className="small">No change</span>;
+  return <span className={`small trend trend--${d > 0 ? "up" : "down"}`}>{d > 0 ? "▲ up" : "▼ down"} {Math.abs(d)} pts</span>;
+}
+
 function OfficialDashboard({ role }: { role: Role }) {
   const demo = useDemo();
   const systems = systemsFor(role);
   const ids = new Set(systems.map((s) => s.id));
   const from = TIER_FROM[role] ?? 0;
   const mine = demo.overdue.filter((o) => ids.has(o.systemId) && o.ageWorkingDays >= from);
-  const problems = demo.inbox.filter((i) => ids.has(i.systemId) && i.kind === "problem_flag");
+  const problems = demo.inbox.filter((i) => ids.has(i.systemId) && i.kind === "problem_flag").sort((a, b) => b.at.localeCompare(a.at));
   const unresolved = problems.filter((p) => !p.resolved);
-  const avg = systems.filter((s) => s.status === "monitoring_active").reduce((n, s, _, a) => n + s.compliance30d / a.length, 0);
-  const gaps = systems.filter((s) => !s.lastReportOn || (Date.now() - new Date(s.lastReportOn).getTime()) / 86_400_000 > 180);
+  const active = systems.filter((s) => s.status === "monitoring_active");
+  const avg = mean(active.map((s) => s.compliance30d));
+  const withPrev = active.filter((s) => s.compliancePrev30d != null);
+  const avgPrev = withPrev.length ? mean(withPrev.map((s) => s.compliancePrev30d!)) : null;
+  const gapDays = 180;
+  const isGap = (s: DemoSystem) => !s.lastReportOn || (Date.now() - new Date(s.lastReportOn).getTime()) / 86_400_000 > gapDays;
+  const gaps = systems.filter(isGap);
+  const level = ROLLUP[role]!;
+  const areas = [...new Set(systems.map((s) => String(s[level.key])))].map((area) => {
+    const ss = systems.filter((s) => String(s[level.key]) === area);
+    const act = ss.filter((s) => s.status === "monitoring_active");
+    const prev = act.filter((s) => s.compliancePrev30d != null);
+    const sIds = new Set(ss.map((s) => s.id));
+    const od = demo.overdue.filter((o) => sIds.has(o.systemId));
+    return {
+      area, total: ss.length, active: act.length, compliance: mean(act.map((s) => s.compliance30d)),
+      prev: prev.length ? mean(prev.map((s) => s.compliancePrev30d!)) : null,
+      overdue: od.length, escalated: od.filter((o) => o.ageWorkingDays >= 2).length,
+      problems: demo.inbox.filter((i) => sIds.has(i.systemId) && i.kind === "problem_flag" && !i.resolved).length,
+      gaps: ss.filter(isGap).length,
+    };
+  }).sort((a, b) => a.compliance - b.compliance);
   return (
     <div className="stack">
       <PageHead overline={`${ROLE_NAME[role]} · ${JURISDICTION_LABEL[role]}`} title="Are tasks happening?"
         intro={`You receive escalations from working day ${from} (${role === "state_admin" ? "Day 3" : "Day 2"}). ${role === "block_ulb" ? "Monitor systems in your jurisdiction." : "Oversight and overrides for your area."}`} />
       <div className="stats">
-        <StatTile icon="modules" label="Systems" value={systems.length} hint={JURISDICTION_LABEL[role]} to="/systems" />
+        <StatTile icon="modules" label="Systems" value={systems.length} hint={`${active.length} monitoring active`} to="/systems" />
         <StatTile icon="alert" label={`Escalated to you (Day ${from}+)`} value={mine.length} tone={mine.length ? "error" : "success"} to="/escalations" />
-        <StatTile icon="dashboard" label="Compliance (30 d)" value={`${Math.round(avg * 100)}%`} tone={avg < 0.7 ? "warning" : "success"} />
-        <StatTile icon="flag" label="Problems acted on" value={`${problems.length - unresolved.length} / ${problems.length}`} hint={`${unresolved.length} still open`} />
-        <StatTile icon="file" label="Reporting gaps" value={gaps.length} tone={gaps.length ? "warning" : undefined} hint="No lab report in 180 days" to="/reports" />
+        <StatTile icon="dashboard" label="Compliance (30 d)" value={pct(avg)} tone={avg < 0.7 ? "warning" : "success"}
+          hint={avgPrev === null ? undefined : `${avg >= avgPrev ? "Up" : "Down"} ${Math.abs(Math.round((avg - avgPrev) * 100))} pts on the 30 days before`} href="#rollup" />
+        <StatTile icon="flag" label="Problems acted on" value={`${problems.length - unresolved.length} / ${problems.length}`} hint={`${unresolved.length} still open`} href="#problems" />
+        <StatTile icon="file" label="Reporting gaps" value={gaps.length} tone={gaps.length ? "warning" : undefined} hint={`No lab report in ${gapDays} days`} to="/reports" />
       </div>
-      <Section title={`Escalated to you (working day ${from} and above)`} link={{ to: "/escalations", label: "Queue" }}>
-        <OverdueList items={mine} />
-      </Section>
+      <section id="rollup" className="stack-sm">
+        <Section title={`By ${level.label}`}>
+          <div className="table-wrap">
+            <table className="table">
+              <caption className="sr-only">Compliance and open work by {level.label}, lowest compliance first</caption>
+              <thead><tr><th>{level.label}</th><th>Systems</th><th>Compliance (30 d)</th><th>Trend</th><th>Overdue</th><th>Day 2+</th><th>Open problems</th><th>Report gaps</th></tr></thead>
+              <tbody>{areas.map((a) => (
+                <tr key={a.area}>
+                  <td className="strong">{a.area}</td>
+                  <td className="small">{a.active} of {a.total} active</td>
+                  <td>{a.active ? <Compliance value={a.compliance} /> : <span className="caption">Not active yet</span>}</td>
+                  <td>{a.active ? <Trend now={a.compliance} before={a.prev} /> : null}</td>
+                  <td>{a.overdue ? <Badge tone="warning">{a.overdue}</Badge> : "0"}</td>
+                  <td>{a.escalated ? <Badge tone="error">{a.escalated}</Badge> : "0"}</td>
+                  <td>{a.problems ? <Badge tone="error">{a.problems}</Badge> : "0"}</td>
+                  <td>{a.gaps ? <Badge tone="warning">{a.gaps}</Badge> : "0"}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <p className="caption">Trend compares the last 30 days with the 30 days before. Lowest compliance first.</p>
+        </Section>
+      </section>
+      <div className="cols">
+        <Section title={`Escalated to you (working day ${from} and above)`} link={{ to: "/escalations", label: "Queue" }}>
+          <OverdueList items={mine} />
+        </Section>
+        <section id="problems">
+          <Section title="Problems flagged by operators">
+            <div className="list">
+              {problems.length === 0 && <p className="muted small">No problems flagged.</p>}
+              {problems.map((p) => {
+                const last = p.replies.at(-1);
+                return (
+                  <Card key={p.id} selected={!p.resolved}>
+                    <div className="stack-sm">
+                      <div className="row wrap">
+                        <Badge tone={p.resolved ? "success" : "error"}>{p.resolved ? "Acted on" : "Open"}</Badge>
+                        <strong>{p.symptom}</strong>
+                      </div>
+                      <span className="caption">{systemById(p.systemId).siteCode} · {p.module} · {p.operator} · {when(p.at)}</span>
+                      {p.transcript.english && <span className="small">{p.transcript.corrected?.text ?? p.transcript.english}</span>}
+                      <span className="small muted">{last ? `Supervisor: ${last.text}` : "No response from the supervisor yet."}</span>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </Section>
+        </section>
+      </div>
       <Section title={`Systems in ${JURISDICTION_LABEL[role]}`} link={{ to: "/systems", label: "All" }}>
         <SystemsTable systems={systems} showArea={role !== "block_ulb"} />
       </Section>

@@ -68,6 +68,8 @@ img { max-width: 100%; display: block; }
 .muted { color: var(--color-text-secondary); }
 .small { font-size: var(--text-small); }
 .caption { font-size: var(--text-caption); color: var(--color-neutral); }
+/* Stone is 4.4:1 on the surface colour; on cards captions use the secondary text colour (7:1). */
+.card .caption, .table .caption { color: var(--color-text-secondary); }
 
 .stack { display: flex; flex-direction: column; gap: var(--space-4); }
 .stack-sm { display: flex; flex-direction: column; gap: var(--space-2); }

@@ -23,6 +23,8 @@ export interface DemoSystem {
   mode: Mode;
   lastSyncAt: string;
   compliance30d: number;
+  /** The 30 days before that, for the trend on official dashboards. */
+  compliancePrev30d?: number;
   openProblems: number;
   overdue: number;
   district: string;
@@ -36,11 +38,11 @@ export interface DemoSystem {
 }
 
 export const SYSTEMS: DemoSystem[] = [
-  { id: "s1", siteCode: "KA-DEMO-0001", name: "Govt. Hostel DEWATS", type: "dewats", capacityKld: 50, mode: "normal", lastSyncAt: daysAgo(0.02), compliance30d: 0.91, openProblems: 1, overdue: 2, district: "District One", block: "Block One", village: "GP One", status: "monitoring_active", supportEndsOn: daysAhead(210), supervisor: "Demo Supervisor", operator: "Demo Operator", lastReportOn: dateAgo(40) },
-  { id: "s2", siteCode: "KA-DEMO-0002", name: "Housing Colony Greywater", type: "greywater", capacityKld: 10, mode: "overloaded", lastSyncAt: daysAgo(0.3), compliance30d: 0.74, openProblems: 2, overdue: 3, district: "District One", block: "Block One", village: "GP One", status: "monitoring_active", supportEndsOn: daysAhead(90), supervisor: "Demo Supervisor", operator: "Demo Operator", lastReportOn: dateAgo(200) },
-  { id: "s3", siteCode: "KA-DEMO-0003", name: "School Greywater", type: "greywater", capacityKld: 6, mode: "underloaded", lastSyncAt: daysAgo(4), compliance30d: 0.58, openProblems: 0, overdue: 4, district: "District One", block: "Block One", village: "GP Three", status: "monitoring_active", supportEndsOn: daysAhead(300), supervisor: "Demo Supervisor", operator: "Ravi K.", lastReportOn: null },
-  { id: "s4", siteCode: "KA-DEMO-0004", name: "Community Toilet DEWATS", type: "dewats", capacityKld: 25, mode: "normal", lastSyncAt: daysAgo(0.1), compliance30d: 0.96, openProblems: 0, overdue: 0, district: "District One", block: "Block Three", village: "GP Four", status: "monitoring_active", supportEndsOn: daysAhead(45), supervisor: "Lakshmi P.", operator: "Manju S.", lastReportOn: dateAgo(20) },
-  { id: "s5", siteCode: "KA-DEMO-0005", name: "Ward 12 DEWATS", type: "dewats", capacityKld: 80, mode: "normal", lastSyncAt: daysAgo(0.5), compliance30d: 0.88, openProblems: 1, overdue: 1, district: "District Two", block: "ULB Two", village: "Ward 12", status: "monitoring_active", supportEndsOn: dateAgo(30), supervisor: "Anand R.", operator: "Suresh B.", lastReportOn: dateAgo(75) },
+  { id: "s1", siteCode: "KA-DEMO-0001", name: "Govt. Hostel DEWATS", type: "dewats", capacityKld: 50, mode: "normal", lastSyncAt: daysAgo(0.02), compliance30d: 0.91, compliancePrev30d: 0.86, openProblems: 1, overdue: 2, district: "District One", block: "Block One", village: "GP One", status: "monitoring_active", supportEndsOn: daysAhead(210), supervisor: "Demo Supervisor", operator: "Demo Operator", lastReportOn: dateAgo(40) },
+  { id: "s2", siteCode: "KA-DEMO-0002", name: "Housing Colony Greywater", type: "greywater", capacityKld: 10, mode: "overloaded", lastSyncAt: daysAgo(0.3), compliance30d: 0.74, compliancePrev30d: 0.81, openProblems: 2, overdue: 3, district: "District One", block: "Block One", village: "GP One", status: "monitoring_active", supportEndsOn: daysAhead(90), supervisor: "Demo Supervisor", operator: "Demo Operator", lastReportOn: dateAgo(200) },
+  { id: "s3", siteCode: "KA-DEMO-0003", name: "School Greywater", type: "greywater", capacityKld: 6, mode: "underloaded", lastSyncAt: daysAgo(4), compliance30d: 0.58, compliancePrev30d: 0.69, openProblems: 0, overdue: 4, district: "District One", block: "Block One", village: "GP Three", status: "monitoring_active", supportEndsOn: daysAhead(300), supervisor: "Demo Supervisor", operator: "Ravi K.", lastReportOn: null },
+  { id: "s4", siteCode: "KA-DEMO-0004", name: "Community Toilet DEWATS", type: "dewats", capacityKld: 25, mode: "normal", lastSyncAt: daysAgo(0.1), compliance30d: 0.96, compliancePrev30d: 0.94, openProblems: 0, overdue: 0, district: "District One", block: "Block Three", village: "GP Four", status: "monitoring_active", supportEndsOn: daysAhead(45), supervisor: "Lakshmi P.", operator: "Manju S.", lastReportOn: dateAgo(20) },
+  { id: "s5", siteCode: "KA-DEMO-0005", name: "Ward 12 DEWATS", type: "dewats", capacityKld: 80, mode: "normal", lastSyncAt: daysAgo(0.5), compliance30d: 0.88, compliancePrev30d: 0.9, openProblems: 1, overdue: 1, district: "District Two", block: "ULB Two", village: "Ward 12", status: "monitoring_active", supportEndsOn: dateAgo(30), supervisor: "Anand R.", operator: "Suresh B.", lastReportOn: dateAgo(75) },
   { id: "s6", siteCode: "KA-DEMO-0006", name: "Bus Stand Greywater", type: "greywater", capacityKld: 8, mode: "normal", lastSyncAt: daysAgo(1), compliance30d: 0, openProblems: 0, overdue: 0, district: "District Two", block: "ULB Two", village: "Ward 3", status: "walkthrough", supportEndsOn: daysAhead(365), supervisor: "Anand R.", operator: "—", lastReportOn: null },
 ];
 
@@ -172,7 +174,11 @@ export interface DemoInboxItem {
   operator: string;
   at: string;
   symptom?: string;
-  transcript: { status: "done" | "pending"; original?: string; english?: string; lowConfidence?: boolean };
+  transcript: {
+    status: "done" | "pending"; original?: string; english?: string; lowConfidence?: boolean;
+    /** Supervisor's correction, kept beside the original (never replaces it). */
+    corrected?: { text: string; by: string; at: string };
+  };
   /** Recorded in this session (operator demo flow); older demo items have no audio. */
   audioUrl?: string;
   photoUrl?: string;
@@ -263,9 +269,15 @@ export const REPORTS: LabReport[] = [
 ];
 
 // ── Long-interval maintenance (Engineer planning; 30-day lead reminder) ─
-export const LONG_TASKS = [
+export interface LongTask {
+  id: string; systemId: string; module: string; task: string; due: string; raisedBy: string; vendorBooked: boolean;
+  vendor?: { name: string; date: string; phone?: string; by: string };
+  done?: { at: string; by: string; note: string };
+}
+
+export const LONG_TASKS: LongTask[] = [
   { id: "lt1", systemId: "s1", module: "ABR-1", task: "Desludge (service provider)", due: daysAhead(12), raisedBy: "Sludge 52 cm > 50 cm", vendorBooked: false },
-  { id: "lt2", systemId: "s4", module: "BT-1", task: "Pump servicing (service provider)", due: daysAhead(24), raisedBy: "Yearly", vendorBooked: true },
+  { id: "lt2", systemId: "s4", module: "BT-1", task: "Pump servicing (service provider)", due: daysAhead(24), raisedBy: "Yearly", vendorBooked: true, vendor: { name: "Sri Pumps & Services", date: daysAhead(22), by: "Demo CDD Engineer" } },
   { id: "lt3", systemId: "s5", module: "PSF-1", task: "Replace filter media (service provider)", due: daysAhead(29), raisedBy: "Yearly", vendorBooked: false },
   { id: "lt4", systemId: "s1", module: "AF-1", task: "Clean filter media", due: daysAhead(140), raisedBy: "Every 5 years", vendorBooked: false },
 ];
@@ -293,6 +305,9 @@ export const AUDIT = [
   { at: daysAgo(0.2), actor: "Demo Operator", action: "Completed task", entity: "KA-DEMO-0001 · SET-1 · Measure sludge", reason: null },
   { at: daysAgo(0.7), actor: "System", action: "Escalation Day 3", entity: "KA-DEMO-0003 · GT-1 · Inspect grease", reason: null },
   { at: daysAgo(1), actor: "Demo CDD Engineer", action: "Changed parameter", entity: "KA-DEMO-0001 · PGF-1 · swivel target 50 cm", reason: "As per drawings" },
+  { at: daysAgo(1.5), actor: "Demo Supervisor", action: "Approved placard override", entity: "KA-DEMO-0002 · AF-1 · rest of today", reason: "Placard faded; module photo checked" },
+  { at: daysAgo(2), actor: "Demo District Admin", action: "Rescheduled task", entity: "KA-DEMO-0003 · SET-1 · Measure sludge level per chamber", reason: "Desludging vendor booked for next week" },
+  { at: daysAgo(4), actor: "Demo Supervisor", action: "Closed task with reason", entity: "KA-DEMO-0001 · UV-1 · Check UV operation", reason: "UV bypassed during power cut" },
   { at: daysAgo(3), actor: "Demo CDD Admin", action: "Extended support period", entity: "KA-DEMO-0004 · +6 months", reason: "New agreement with GP" },
   { at: daysAgo(5), actor: "Demo CDD Admin", action: "Approved catalogue change", entity: "Task: Clean quartz sleeve", reason: null },
 ];

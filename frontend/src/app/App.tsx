@@ -18,8 +18,9 @@ import { WalkthroughPage } from "../features/onboarding/WalkthroughPage";
 import { DashboardPage } from "../features/staff/dashboards";
 import {
   AlertsPage, AuditPage, CataloguePage, EscalationsPage, InboxPage, MaintenancePage,
-  ReportDetailPage, ReportsPage, ReviewPage, SettingsPage, SystemDetailPage, SystemsPage, UsersPage,
+  ReportDetailPage, ReportsPage, ReviewPage, SystemDetailPage, SystemsPage, UsersPage,
 } from "../features/staff/pages";
+import { ExportPage, OverridesPage, SettingsPage } from "../features/staff/admin";
 import { navFor } from "../features/staff/access";
 import { OperatorLayout, StaffLayout } from "./layouts";
 
@@ -40,7 +41,7 @@ const STAFF_PAGES: Record<string, React.ReactNode> = {
   "/systems": <SystemsPage />, "/onboarding": <OnboardingPage />, "/escalations": <EscalationsPage />,
   "/inbox": <InboxPage />, "/review": <ReviewPage />, "/alerts": <AlertsPage />, "/maintenance": <MaintenancePage />,
   "/catalogue": <CataloguePage />, "/users": <UsersPage />, "/reports": <ReportsPage />, "/audit": <AuditPage />,
-  "/settings": <SettingsPage />, "/placards": <PlacardsIndexPage />,
+  "/settings": <SettingsPage />, "/placards": <PlacardsIndexPage />, "/overrides": <OverridesPage />, "/export": <ExportPage />,
 };
 
 export function App() {

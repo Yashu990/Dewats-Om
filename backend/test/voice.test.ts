@@ -101,6 +101,8 @@ describe("voice-note transcription", () => {
 
   it("provider comes from configuration; real ones need their account first", () => {
     expect(sttProviderFromEnv({}).name).toBe("fake");
-    expect(() => sttProviderFromEnv({ STT_PROVIDER: "bhashini" })).toThrow("not set up yet");
+    expect(() => sttProviderFromEnv({ STT_PROVIDER: "bhashini" })).toThrow("BHASHINI_USER_ID");
+    expect(sttProviderFromEnv({ STT_PROVIDER: "bhashini", BHASHINI_USER_ID: "u", BHASHINI_API_KEY: "k" }).name).toBe("bhashini");
+    expect(() => sttProviderFromEnv({ STT_PROVIDER: "other" })).toThrow("not supported");
   });
 });

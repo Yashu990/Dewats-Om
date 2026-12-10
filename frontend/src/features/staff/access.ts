@@ -24,7 +24,9 @@ export function navFor(role: Role): NavItem[] {
   if (can("catalogue.edit")) items.push({ to: "/catalogue", icon: "book", label: role === "cdd_engineer" ? "Catalogue (propose)" : "Catalogue" });
   if (can("users.manage")) items.push({ to: "/users", icon: "users", label: "Users" });
   if (can("reports.upload")) items.push({ to: "/reports", icon: "file", label: "Lab reports" });
+  if (can("overrides")) items.push({ to: "/overrides", icon: "shield", label: "Overrides" });
   if (can("audit.view")) items.push({ to: "/audit", icon: "list", label: role === "supervisor" ? "Audit (own systems)" : "Audit trail" });
+  if (role === "cdd_admin") items.push({ to: "/export", icon: "file", label: "Data export" });
   if (can("settings.manage")) items.push({ to: "/settings", icon: "settings", label: "Settings" });
   items.push({ to: "/help/pictures", icon: "picture", label: "Reference pictures" });
   return items;

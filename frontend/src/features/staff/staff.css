@@ -76,3 +76,21 @@
 .rvals td { padding: var(--space-1) var(--space-2); }
 .report-file { width: 100%; height: 75vh; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
 .report-file--img { height: auto; max-height: 85vh; object-fit: contain; display: block; }
+
+/* Settings form: label left, value right */
+.sform { display: flex; flex-direction: column; gap: var(--space-2); }
+.sform__row { display: grid; grid-template-columns: 1fr 140px; align-items: center; gap: var(--space-3); padding: var(--space-1) 0; border-bottom: 1px solid var(--color-border); }
+.sform__label { font-size: var(--text-small); display: flex; flex-direction: column; }
+.sform__was { color: var(--color-warning); }
+.sform .field { margin-top: var(--space-2); }
+
+/* Data export cards */
+.xgrid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.xcard { display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-3); }
+.xcard .btn { align-self: flex-start; }
+
+/* Compliance trend on official dashboards: arrow + words, colour is extra */
+.trend { font-weight: 600; white-space: nowrap; }
+.trend--up { color: var(--color-success-text); }
+.trend--down { color: var(--color-error-text); }
+#rollup, #problems { scroll-margin-top: var(--space-6); }

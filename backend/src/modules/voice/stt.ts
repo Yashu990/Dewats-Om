@@ -21,8 +21,8 @@ export interface SttProvider {
   transcribe(audio: { bytes: Uint8Array; contentType: string }, languages: Lang[]): Promise<{
     language: Lang;
     text: string;
-    /** 0–1, as reported by the service. */
-    confidence: number;
+    /** 0–1, as reported by the service; null when the service gives no score (Bhashini). */
+    confidence: number | null;
     durationSeconds: number;
   }>;
   translate(text: string, from: Lang, to: "en"): Promise<string>;
@@ -75,7 +75,7 @@ export async function transcribePending(db: Db, provider: SttProvider, store: Me
       const englishText = heard.language === "en" ? heard.text : await provider.translate(heard.text, heard.language, "en");
       await db.update(s.transcript).set({
         status: "done", provider: provider.name, language: heard.language, text: heard.text, englishText,
-        confidence: heard.confidence, lowConfidence: heard.confidence < lowBelow,
+        confidence: heard.confidence, lowConfidence: heard.confidence !== null && heard.confidence < lowBelow,
       }).where(eq(s.transcript.mediaId, row.mediaId));
       result.done++;
     } catch {

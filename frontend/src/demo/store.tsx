@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { expandPlaybook, SYMPTOM_LABEL, type Symptom } from "@dewats/contracts";
 import { MODULE_TYPES, PLAYBOOKS, SEED_TASKS } from "@dewats/contracts/seed";
-import { ALERTS, INBOX, OVERDUE, PROPOSALS, REPORTS, REVIEW, SYSTEMS, TRAINS, daysAgo, type DemoReview, type LabReport } from "./data";
+import { ALERTS, INBOX, LONG_TASKS, OVERDUE, PROPOSALS, REPORTS, REVIEW, SYSTEMS, TRAINS, daysAgo, type DemoReview, type LabReport, type LongTask } from "./data";
 import type { VoiceNote } from "../features/operator/VoiceNote";
 import { addAudit } from "./people";
 import { OPERATOR_HISTORY, OPERATOR_SYSTEM_ID, OPERATOR_TASKS, anyTask, type Occurrence, type WorkEntry } from "./operator";
@@ -20,6 +20,13 @@ export interface Completion {
 export interface Override { status: "pending" | "approved"; alertId: string; day: string }
 
 const today = () => new Date().toISOString().slice(0, 10);
+const siteOf = (systemId: string) => SYSTEMS.find((x) => x.id === systemId)?.siteCode ?? systemId;
+
+/** Audit actions that count as overrides (design doc: placard, alert dismissal, reschedule, close, reassign; each with a reason). */
+export const OVERRIDE_ACTION = {
+  placard: "Approved placard override", alert: "Dismissed alert", close: "Closed task with reason",
+  reschedule: "Rescheduled task", reassign: "Reassigned task",
+} as const;
 
 /** In-memory demo state so dashboard actions visibly work. Replaced by API calls (TanStack Query) later. */
 function useDemoState() {
@@ -29,6 +36,9 @@ function useDemoState() {
   const [overdue, setOverdue] = useState(OVERDUE);
   const [proposals, setProposals] = useState(PROPOSALS);
   const [reports, setReports] = useState<LabReport[]>(REPORTS);
+  const [longTasks, setLongTasks] = useState<LongTask[]>(LONG_TASKS);
+  /** CDD advice on systems past their support period (view-only for CDD, so advice is all they can give). */
+  const [advisories, setAdvisories] = useState<{ systemId: string; by: string; text: string; at: string }[]>([]);
   const [log, setLog] = useState<string[]>([]);
   // Operator side (demo operator, KA-DEMO-0001)
   const [tasks, setTasks] = useState<Occurrence[]>(OPERATOR_TASKS);
@@ -40,7 +50,7 @@ function useDemoState() {
   const note = (s: string) => setLog((l) => [s, ...l].slice(0, 5));
 
   return useMemo(() => ({
-    review, inbox, alerts, overdue, proposals, log, reports,
+    review, inbox, alerts, overdue, proposals, log, reports, longTasks, advisories,
     tasks, completions, lastScan, overrides,
     /** Everything the operator did or missed: today's completions first, then the last 30 days. */
     workLog(): WorkEntry[] {
@@ -130,34 +140,80 @@ function useDemoState() {
       }, ...i]);
       return { added, alreadyOpen: bundle.length - added.length };
     },
-    decideReview(id: string, decision: "accept" | "return", comment?: string) {
+    decideReview(id: string, decision: "accept" | "return", comment: string | undefined, by: string) {
+      const it = review.find((x) => x.id === id);
       setReview((r) => r.filter((x) => x.id !== id));
+      if (it) addAudit({ actor: by, action: decision === "accept" ? "Accepted task" : "Returned task", entity: `${siteOf(it.systemId)} · ${it.module} · ${it.task}`, reason: comment ?? null });
       if (id.startsWith("r-")) setDecisions((d) => ({ ...d, [id.slice(2)]: { status: decision === "accept" ? "approved" : "returned", comment } }));
       note(decision === "accept" ? "Task accepted" : `Task returned to operator: ${comment}`);
     },
     replyInbox(id: string, text: string, by: string) {
+      const it = inbox.find((x) => x.id === id);
       setInbox((i) => i.map((x) => (x.id === id ? { ...x, replies: [...x.replies, { by, text, at: daysAgo(0) }] } : x)));
+      if (it) addAudit({ actor: by, action: "Replied to operator", entity: `${siteOf(it.systemId)} · ${it.module} · ${it.operator}`, reason: text });
       note("Reply sent to operator");
     },
-    resolveInbox(id: string) {
+    resolveInbox(id: string, by: string) {
+      const it = inbox.find((x) => x.id === id);
       setInbox((i) => i.map((x) => (x.id === id ? { ...x, resolved: true } : x)));
+      if (it) addAudit({ actor: by, action: it.kind === "problem_flag" ? "Resolved problem flag" : "Resolved voice-note", entity: `${siteOf(it.systemId)} · ${it.module}${it.symptom ? ` · ${it.symptom}` : ""}`, reason: null });
       note("Marked resolved");
     },
-    resolveAlert(id: string, how: string) {
+    /** Supervisor's correction of a transcript: kept beside the original and written to the audit trail. */
+    correctTranscript(id: string, text: string, by: string) {
+      const it = inbox.find((x) => x.id === id);
+      if (!it) return;
+      setInbox((i) => i.map((x) => (x.id === id ? { ...x, transcript: { ...x.transcript, corrected: { text, by, at: new Date().toISOString() } } } : x)));
+      addAudit({ actor: by, action: "Corrected transcript", entity: `${siteOf(it.systemId)} · ${it.module} · ${it.operator}`, reason: `“${it.transcript.corrected?.text ?? it.transcript.original ?? ""}” → “${text}”` });
+      note("Transcript corrected");
+    },
+    /** Move an overdue task to a new date (an override with a reason): it leaves the escalation queue. */
+    rescheduleOverdue(id: string, newDate: string, reason: string, by: string) {
+      const o = overdue.find((x) => x.id === id);
+      setOverdue((list) => list.filter((x) => x.id !== id));
+      if (o) addAudit({ actor: by, action: OVERRIDE_ACTION.reschedule, entity: `${siteOf(o.systemId)} · ${o.module} · ${o.task}`, reason: `To ${newDate}: ${reason}` });
+      note(`Task rescheduled to ${newDate}`);
+    },
+    bookVendor(id: string, v: { name: string; date: string; phone?: string }, by: string) {
+      const t = longTasks.find((x) => x.id === id);
+      setLongTasks((l) => l.map((x) => (x.id === id ? { ...x, vendorBooked: true, vendor: { ...v, by } } : x)));
+      if (t) addAudit({ actor: by, action: "Booked service provider", entity: `${siteOf(t.systemId)} · ${t.module} · ${t.task}`, reason: `${v.name} on ${v.date}` });
+      note(`Vendor booked: ${v.name}`);
+    },
+    completeLongTask(id: string, noteText: string, by: string) {
+      const t = longTasks.find((x) => x.id === id);
+      setLongTasks((l) => l.map((x) => (x.id === id ? { ...x, done: { at: new Date().toISOString(), by, note: noteText } } : x)));
+      if (t) addAudit({ actor: by, action: "Recorded maintenance done", entity: `${siteOf(t.systemId)} · ${t.module} · ${t.task}`, reason: noteText });
+      note("Maintenance recorded as done");
+    },
+    addAdvisory(systemId: string, text: string, by: string) {
+      setAdvisories((a) => [{ systemId, by, text, at: new Date().toISOString() }, ...a]);
+      addAudit({ actor: by, action: "Added advisory comment", entity: siteOf(systemId), reason: text });
+      note("Advice saved and shown to the supervisor on the system page");
+    },
+    resolveAlert(id: string, how: string, by: string) {
       const al = alerts.find((x) => x.id === id);
       if (al?.kind === "placard_override" && al.placardLabel) {
         const label = al.placardLabel;
         setOverrides((o) => ({ ...o, [label]: { status: "approved", alertId: id, day: today() } }));
+        addAudit({ actor: by, action: OVERRIDE_ACTION.placard, entity: `${siteOf(al.systemId)} · ${label} · rest of today`, reason: how });
+      } else if (al) {
+        addAudit({ actor: by, action: OVERRIDE_ACTION.alert, entity: `${siteOf(al.systemId)} · ${al.title}`, reason: how });
       }
       setAlerts((a) => a.map((x) => (x.id === id ? { ...x, resolved: true } : x)));
       note(`Alert resolved: ${how}`);
     },
-    closeOverdue(id: string, reason: string) {
-      setOverdue((o) => o.filter((x) => x.id !== id));
+    /** Close an overdue task with a reason (an override, written to the audit trail). */
+    closeOverdue(id: string, reason: string, by: string) {
+      const o = overdue.find((x) => x.id === id);
+      setOverdue((list) => list.filter((x) => x.id !== id));
+      if (o) addAudit({ actor: by, action: OVERRIDE_ACTION.close, entity: `${siteOf(o.systemId)} · ${o.module} · ${o.task}`, reason });
       note(`Task closed with reason: ${reason}`);
     },
-    reassignOverdue(id: string, to: string) {
-      setOverdue((o) => o.filter((x) => x.id !== id));
+    reassignOverdue(id: string, to: string, by: string) {
+      const o = overdue.find((x) => x.id === id);
+      setOverdue((list) => list.filter((x) => x.id !== id));
+      if (o) addAudit({ actor: by, action: OVERRIDE_ACTION.reassign, entity: `${siteOf(o.systemId)} · ${o.module} · ${o.task}`, reason: `To ${to}` });
       note(`Task reassigned to ${to}`);
     },
     /** Store and display only: a report is never scored and never linked to an operator's task. */
@@ -169,13 +225,19 @@ function useDemoState() {
       note("Lab report uploaded");
       return report;
     },
+    /** CDD Engineer proposes a catalogue change; the CDD Admin approves or rejects it. */
+    proposeChange(task: string, change: string, by: string) {
+      setProposals((ps) => [{ id: `p${Date.now()}`, task, change, by, at: new Date().toISOString() }, ...ps]);
+      addAudit({ actor: by, action: "Proposed catalogue change", entity: `Task: ${task}`, reason: change });
+      note("Change sent to the CDD Admin for approval");
+    },
     decideProposal(id: string, approve: boolean, by = "CDD Admin") {
       const p = proposals.find((x) => x.id === id);
       setProposals((ps) => ps.filter((x) => x.id !== id));
       if (p) addAudit({ actor: by, action: approve ? "Approved catalogue change" : "Rejected catalogue change", entity: `Task: ${p.task}`, reason: p.change });
       note(approve ? "Catalogue change approved" : "Catalogue change rejected");
     },
-  }), [review, inbox, alerts, overdue, proposals, log, reports, tasks, completions, lastScan, overrides, decisions]);
+  }), [review, inbox, alerts, overdue, proposals, log, reports, longTasks, advisories, tasks, completions, lastScan, overrides, decisions]);
 }
 
 type DemoApi = ReturnType<typeof useDemoState>;

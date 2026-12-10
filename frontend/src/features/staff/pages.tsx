@@ -1,18 +1,19 @@
 import { CONFIG_DEFAULTS, grantFor, type Capability, type Role } from "@dewats/contracts";
-import { Fragment, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Badge, Banner, Button, Card, Chip, EmptyState, Icon } from "../../ui";
 import {
-  JURISDICTION_LABEL, LONG_TASKS, REPORT_PARAMS, SAMPLING_POINTS, SYSTEMS, TIER_FROM, TRAINS, WHATSAPP_TEMPLATES, systemsFor,
+  JURISDICTION_LABEL, REPORT_PARAMS, SAMPLING_POINTS, SYSTEMS, TIER_FROM, TRAINS, systemsFor,
   type DemoSystem, type LabReport, type ReportParam,
 } from "../../demo/data";
 import { useDemo } from "../../demo/store";
-import { registrationFor } from "../../demo/registry";
 import { PeopleError, ROLE_LABEL, addPerson, resetPin, setAccess, showPhone, useAudit, usePeople, type Person } from "../../demo/people";
 import { CATALOGUE_TASKS } from "../../catalogue/catalogue";
 import { ModuleTaxonomy, TaskTable } from "../catalogue/components";
 import { MODULES, REFERENCE_PICTURES, referenceUrl } from "../../reference/library";
 import { useSession } from "../auth/session";
+import { AddModuleTypeForm, AddTaskForm, HandoverCard, ParamsCard, ProposeChangeForm, downloadCsv } from "./admin";
+import { useAdmin } from "../../demo/admin";
 import { ModeBadge, PageHead, Section, SyncBadge, SystemsTable, TierBadge, systemById, when } from "./components";
 
 export function useRole(): Role {
@@ -46,6 +47,24 @@ function InlineAction({ label, placeholder, onSubmit, variant = "secondary" }: {
   );
 }
 
+/** Reschedule override: a new date (today to 60 days ahead) and a reason. */
+function RescheduleAction({ onSubmit }: { onSubmit: (date: string, reason: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  const max = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
+  const [date, setDate] = useState("");
+  const [reason, setReason] = useState("");
+  if (!open) return <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Reschedule</Button>;
+  return (
+    <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (date && reason.trim()) onSubmit(date, reason.trim()); }}>
+      <input className="input" type="date" min={today} max={max} value={date} onChange={(e) => setDate(e.target.value)} aria-label="New due date" required />
+      <input className="input" placeholder="Reason, e.g. vendor booked" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rescheduling" required />
+      <Button size="sm" variant="primary" disabled={!date || !reason.trim()}>Reschedule</Button>
+      <Button size="sm" variant="ghost" type="button" onClick={() => setOpen(false)}>Cancel</Button>
+    </form>
+  );
+}
+
 // ── Systems ──────────────────────────────────────────────────────
 export function SystemsPage() {
   const role = useRole();
@@ -63,13 +82,16 @@ export function SystemDetailPage() {
   const role = useRole();
   const can = useCan();
   const demo = useDemo();
+  const [msg, setMsg] = useState("");
+  const { user } = useSession();
+  useAdmin();
   const s = SYSTEMS.find((x) => x.id === id && systemsFor(role).includes(x));
   if (!s) return <EmptyState icon="modules" title="System not found or not in your area" />;
   const train = TRAINS[s.id];
   const pastSupport = new Date(s.supportEndsOn) < new Date();
   const isCdd = role === "cdd_admin" || role === "cdd_engineer";
   const reports = demo.reports.filter((r) => r.systemId === s.id);
-  const params = registrationFor(s.id)?.params;
+  const advisories = demo.advisories.filter((a) => a.systemId === s.id);
   return (
     <div className="stack">
       <PageHead overline={`${s.district} · ${s.block} · ${s.village}`} title={`${s.siteCode} · ${s.name}`}
@@ -108,24 +130,22 @@ export function SystemDetailPage() {
         ) : <p className="muted small">No module train yet. {role === "cdd_admin" || role === "cdd_engineer" ? <Link to={`/onboarding?system=${s.id}`}>Build it in onboarding</Link> : "CDD builds it in onboarding."}</p>}
         <p className="caption">Picture shown: reference picture until the walk-through site photo is taken.</p>
       </Section>
+      {msg && <div className="banner banner--ok" role="status">{msg}</div>}
       <div className="cols">
         <Section title="Parameters">
-          <Card>
-            <dl className="kv">
-              <dt>Sludge trigger depth</dt><dd>{params?.sludgeTriggerCm ?? CONFIG_DEFAULTS.sludgeTriggerCm} cm</dd>
-              {params?.swivelTargetCm != null && <><dt>Swivel-pipe target</dt><dd>{params.swivelTargetCm} cm</dd></>}
-              <dt>Residual sludge band</dt><dd>{CONFIG_DEFAULTS.residualSludgeBandLowCm}–{CONFIG_DEFAULTS.residualSludgeBandHighCm} cm</dd>
-              <dt>Filter pressure limit</dt><dd>{params?.filterPressureDiffLimitKgCm2 ?? CONFIG_DEFAULTS.filterPressureDiffLimitKgCm2} kg/cm²</dd>
-              <dt>Under / overloaded</dt><dd>&lt; {CONFIG_DEFAULTS.underloadedPct}% {CONFIG_DEFAULTS.underloadedDays} d / &gt; {CONFIG_DEFAULTS.overloadedPct}% {CONFIG_DEFAULTS.overloadedDays} d</dd>
-              <dt>Geofence</dt><dd>{(params?.geofenceEnabled ?? CONFIG_DEFAULTS.geofenceEnabled) ? `On · ${params?.geofenceRadiusM ?? CONFIG_DEFAULTS.geofenceRadiusM} m` : "Off"}</dd>
-              <dt>CDD support ends</dt><dd>{s.supportEndsOn}</dd>
-            </dl>
-            <div style={{ marginTop: "var(--space-3)" }}>
-              {can("system.params", s.id) ? <Button size="sm" variant="secondary" icon="settings">Tune parameters</Button>
-                : isCdd ? <InlineAction label="Add advisory comment" placeholder="Advice for the GP / ULB supervisor" onSubmit={() => undefined} /> : null}
-            </div>
-          </Card>
+          <ParamsCard system={s} canTune={can("system.params", s.id)} pastSupport={pastSupport} onMsg={setMsg} />
+          {!can("system.params", s.id) && isCdd && <InlineAction label="Add advisory comment" placeholder="Advice for the GP / ULB supervisor" onSubmit={(t) => demo.addAdvisory(s.id, t, user!.name)} />}
         </Section>
+        <Section title="Hand-over and CDD support">
+          <HandoverCard system={s} canRecord={can("handover.record", s.id)} onMsg={setMsg} />
+        </Section>
+        {advisories.length > 0 && (
+          <Section title="CDD advice">
+            <div className="list">{advisories.map((a, n) => (
+              <Card key={n}><div className="stack-sm"><span>{a.text}</span><span className="caption">{a.by} · {when(a.at)}</span></div></Card>
+            ))}</div>
+          </Section>
+        )}
         <Section title="People">
           <Card>
             <dl className="kv">
@@ -143,6 +163,7 @@ export function SystemDetailPage() {
 
 // ── Escalations ──────────────────────────────────────────────────
 export function EscalationsPage() {
+  const { user } = useSession();
   const role = useRole();
   const can = useCan();
   const demo = useDemo();
@@ -167,10 +188,10 @@ export function EscalationsPage() {
                 </div>
                 <div className="item__actions">
                   {can("tasks.review", s.id) && <>
-                    <InlineAction label="Close with reason" placeholder="e.g. module bypassed" onSubmit={(r) => demo.closeOverdue(o.id, r)} />
-                    <InlineAction label="Reassign" placeholder="Operator name" onSubmit={(r) => demo.reassignOverdue(o.id, r)} />
+                    <InlineAction label="Close with reason" placeholder="e.g. module bypassed" onSubmit={(r) => demo.closeOverdue(o.id, r, user!.name)} />
+                    <InlineAction label="Reassign" placeholder="Operator name" onSubmit={(r) => demo.reassignOverdue(o.id, r, user!.name)} />
                   </>}
-                  {can("overrides", s.id) && role !== "supervisor" && <InlineAction label="Override: reschedule" placeholder="Reason and new date" onSubmit={(r) => demo.closeOverdue(o.id, `rescheduled — ${r}`)} />}
+                  {can("overrides", s.id) && <RescheduleAction onSubmit={(d, r) => demo.rescheduleOverdue(o.id, d, r, user!.name)} />}
                   {!can("tasks.review", s.id) && !can("overrides", s.id) && <Badge>View only</Badge>}
                 </div>
               </div>
@@ -209,11 +230,14 @@ export function InboxPage() {
               {!i.noVoice && <>
               {i.audioUrl
                 ? <audio controls src={i.audioUrl} className="voice__player" />
-                : <div className="audio"><Button size="sm" variant="secondary" icon="play">Play</Button><div className="audio__bar" /><span className="caption">0:{i.id === "i2" ? "48" : "22"}</span></div>}
+                : <span className="caption">Sample item: no recording on this device.</span>}
               <div className="transcript">
                 {i.transcript.status === "pending" ? <span className="small muted">Transcript pending: it is made automatically once the voice-note reaches the server.</span> : <>
-                  {i.transcript.lowConfidence && <Badge tone="warning">Check the audio</Badge>}
-                  <span>{i.transcript.original}</span>
+                  {i.transcript.lowConfidence && !i.transcript.corrected && <Badge tone="warning">Check the audio</Badge>}
+                  {i.transcript.corrected ? <>
+                    <span>{i.transcript.corrected.text}</span>
+                    <span className="caption">Corrected by {i.transcript.corrected.by} · {when(i.transcript.corrected.at)} · original: “{i.transcript.original}”</span>
+                  </> : <span>{i.transcript.original}</span>}
                   {i.transcript.english
                     ? i.transcript.original !== i.transcript.english && <span className="small muted">English: {i.transcript.english}</span>
                     : <span className="small muted">English translation: made on the server.</span>}
@@ -224,7 +248,8 @@ export function InboxPage() {
               {!i.resolved && (
                 <div className="item__actions">
                   <InlineAction label="Reply" placeholder="Message to the operator" variant="primary" onSubmit={(t) => demo.replyInbox(i.id, t, user!.name)} />
-                  <Button size="sm" variant="secondary" icon="check" onClick={() => demo.resolveInbox(i.id)}>Mark resolved</Button>
+                  {i.transcript.status === "done" && i.transcript.original && <InlineAction label="Correct transcript" placeholder="What the operator actually said" onSubmit={(t) => demo.correctTranscript(i.id, t, user!.name)} />}
+                  <Button size="sm" variant="secondary" icon="check" onClick={() => demo.resolveInbox(i.id, user!.name)}>Mark resolved</Button>
                 </div>
               )}
             </div>
@@ -239,6 +264,7 @@ export function InboxPage() {
 // ── Review (supervisor) ──────────────────────────────────────────
 export function ReviewPage() {
   const demo = useDemo();
+  const { user } = useSession();
   return (
     <div className="stack">
       <PageHead title="Review" intro="Completed tasks with the operator's photo beside the reference picture. Accept, or return with a comment (the task reopens as due)." />
@@ -270,8 +296,8 @@ export function ReviewPage() {
                 </div>
               )}
               <div className="item__actions">
-                <Button size="sm" icon="check" onClick={() => demo.decideReview(r.id, "accept")}>Accept</Button>
-                <InlineAction label="Return" placeholder="What should the operator redo?" onSubmit={(c) => demo.decideReview(r.id, "return", c)} />
+                <Button size="sm" icon="check" onClick={() => demo.decideReview(r.id, "accept", undefined, user!.name)}>Accept</Button>
+                <InlineAction label="Return" placeholder="What should the operator redo?" onSubmit={(c) => demo.decideReview(r.id, "return", c, user!.name)} />
               </div>
             </div>
           </Card>
@@ -284,6 +310,7 @@ export function ReviewPage() {
 
 // ── Alerts (supervisor: all on supervised systems; engineer: technical) ─
 export function AlertsPage() {
+  const { user } = useSession();
   const role = useRole();
   const can = useCan();
   const demo = useDemo();
@@ -305,8 +332,8 @@ export function AlertsPage() {
                 <span className="small muted">{a.detail}</span>
               </div>
               <div className="item__actions">
-                {a.kind === "placard_override" && can("overrides", a.systemId) ? <Button size="sm" onClick={() => demo.resolveAlert(a.id, "override approved for today")}>Approve override</Button>
-                  : can("alerts.resolve_technical", a.systemId) ? <InlineAction label="Resolve" placeholder="What was done?" onSubmit={(t) => demo.resolveAlert(a.id, t)} />
+                {a.kind === "placard_override" && can("overrides", a.systemId) ? <Button size="sm" onClick={() => demo.resolveAlert(a.id, "Operator could not scan; module photo checked", user!.name)}>Approve override</Button>
+                  : can("alerts.resolve_technical", a.systemId) ? <InlineAction label="Resolve" placeholder="What was done?" onSubmit={(t) => demo.resolveAlert(a.id, t, user!.name)} />
                   : <Badge>Information only (support ended)</Badge>}
               </div>
             </div>
@@ -320,23 +347,65 @@ export function AlertsPage() {
 
 // ── Engineer: maintenance planning ───────────────────────────────
 export function MaintenancePage() {
+  const demo = useDemo();
+  const { user } = useSession();
+  const can = useCan();
+  const [booking, setBooking] = useState<string | null>(null);
+  const [v, setV] = useState({ name: "", date: "", phone: "" });
+  const today = new Date().toISOString().slice(0, 10);
+  const open = demo.longTasks.filter((t) => !t.done);
+  const done = demo.longTasks.filter((t) => t.done);
   return (
     <div className="stack">
-      <PageHead title="Maintenance planning" intro="Desludging, media cleaning, pump servicing and filter media. A 30-day lead reminder goes to the supervisor so a vendor can be booked." />
-      <div className="table-wrap">
-        <table className="table">
-          <thead><tr><th>Site</th><th>Module</th><th>Task</th><th>Due</th><th>Raised by</th><th>Vendor</th></tr></thead>
-          <tbody>
-            {LONG_TASKS.map((t) => (
-              <tr key={t.id}>
-                <td><Link to={`/systems/${t.systemId}`} className="strong">{systemById(t.systemId).siteCode}</Link></td>
-                <td>{t.module}</td><td>{t.task}</td><td className="small">{t.due}</td><td className="small">{t.raisedBy}</td>
-                <td>{t.vendorBooked ? <Badge tone="success">Booked</Badge> : <Badge tone="warning">To book</Badge>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <PageHead title="Maintenance planning" intro="Desludging, media cleaning, pump servicing and filter media. A 30-day lead reminder goes to the supervisor so a vendor can be booked. Record the booking here, then record when the work is done." />
+      <div className="list">
+        {open.length === 0 && <EmptyState icon="check" title="Nothing planned" />}
+        {open.map((t) => {
+          const s = systemById(t.systemId);
+          const days = Math.round((new Date(t.due).getTime() - Date.now()) / 86_400_000);
+          const editable = can("system.params", t.systemId);
+          return (
+            <Card key={t.id} selected={!t.vendorBooked && days <= 30}>
+              <div className="stack-sm">
+                <div className="item">
+                  <div className="item__main">
+                    <strong>{t.task}</strong>
+                    <span className="caption"><Link to={`/systems/${s.id}`}>{s.siteCode}</Link> · {t.module} · due {t.due} ({days} days) · raised by: {t.raisedBy}</span>
+                    {t.vendor && <span className="small">Booked: {t.vendor.name}{t.vendor.phone ? ` (${t.vendor.phone})` : ""} on {t.vendor.date} · by {t.vendor.by}</span>}
+                  </div>
+                  {t.vendorBooked ? <Badge tone="success">Vendor booked</Badge> : <Badge tone={days <= 30 ? "warning" : "neutral"}>To book</Badge>}
+                </div>
+                {!editable ? <span className="caption">View only: CDD support has ended for this system.</span>
+                  : booking === t.id ? (
+                  <form className="inline-form" onSubmit={(e) => { e.preventDefault(); demo.bookVendor(t.id, { name: v.name.trim(), date: v.date, phone: v.phone.trim() || undefined }, user!.name); setBooking(null); }}>
+                    <input className="input" placeholder="Service provider" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} aria-label="Service provider" required autoFocus />
+                    <input className="input" type="date" min={today} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} aria-label="Visit date" required />
+                    <input className="input" inputMode="tel" placeholder="Phone (optional)" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} aria-label="Service provider phone" />
+                    <Button size="sm" disabled={!v.name.trim() || !v.date}>Save booking</Button>
+                    <Button size="sm" variant="ghost" type="button" onClick={() => setBooking(null)}>Cancel</Button>
+                  </form>
+                ) : (
+                  <div className="item__actions">
+                    <Button size="sm" variant="secondary" onClick={() => { setBooking(t.id); setV({ name: t.vendor?.name ?? "", date: t.vendor?.date ?? "", phone: t.vendor?.phone ?? "" }); }}>{t.vendorBooked ? "Change booking" : "Book vendor"}</Button>
+                    {t.vendorBooked && <InlineAction label="Mark done" placeholder="What was done, e.g. 3 m³ sludge removed" onSubmit={(n) => demo.completeLongTask(t.id, n, user!.name)} />}
+                  </div>
+                )}
+              </div>
+            </Card>
+          );
+        })}
       </div>
+      {done.length > 0 && (
+        <Section title="Done">
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Site</th><th>Module</th><th>Task</th><th>Done</th><th>By</th><th>Note</th></tr></thead>
+            <tbody>{done.map((t) => (
+              <tr key={t.id}><td className="strong">{systemById(t.systemId).siteCode}</td><td>{t.module}</td><td>{t.task}</td><td className="small">{when(t.done!.at)}</td><td className="small">{t.done!.by}</td><td className="small">{t.done!.note}</td></tr>
+            ))}</tbody>
+          </table></div>
+        </Section>
+      )}
+      <Toast />
     </div>
   );
 }
@@ -347,10 +416,22 @@ export function CataloguePage() {
   const demo = useDemo();
   const admin = role === "cdd_admin";
   const { user } = useSession();
+  useAdmin();
+  const [form, setForm] = useState<"task" | "module" | "propose" | null>(null);
+  const [msg, setMsg] = useState("");
+  const done = (m: string) => { setForm(null); setMsg(m); };
   return (
     <div className="stack">
       <PageHead title="Task catalogue" intro={admin ? "Module types, task definitions and reference pictures. Approve or reject the Engineer's proposals." : "Propose changes to tasks, frequencies and readings. The CDD Admin approves them."}
-        actions={<Button icon="plus">{admin ? "Add task" : "Propose a change"}</Button>} />
+        actions={!form && (admin ? <>
+          <Button icon="plus" onClick={() => { setForm("task"); setMsg(""); }}>Add task</Button>
+          <Button variant="secondary" icon="plus" onClick={() => { setForm("module"); setMsg(""); }}>Add module type</Button>
+          <Link to="/help/pictures" className="btn btn--ghost btn--md"><Icon name="picture" />Reference pictures</Link>
+        </> : <Button icon="plus" onClick={() => { setForm("propose"); setMsg(""); }}>Propose a change</Button>)} />
+      {form === "task" && <AddTaskForm onDone={done} />}
+      {form === "module" && <AddModuleTypeForm onDone={done} />}
+      {form === "propose" && <ProposeChangeForm onDone={() => done("Sent to the CDD Admin. You will see it in the audit trail when it is decided.")} />}
+      {msg && <div className="banner banner--ok" role="status">{msg}</div>}
       {admin && (
         <Section title="Proposals waiting">
           <div className="list">
@@ -364,7 +445,7 @@ export function CataloguePage() {
           </div>
         </Section>
       )}
-      <Section title={`Seed tasks (${CATALOGUE_TASKS.length})`}>
+      <Section title={`Tasks (${CATALOGUE_TASKS.length})`}>
         <TaskTable linkTo={(c) => `/tasks/${c}`} />
       </Section>
       <Section title={`Module taxonomy (${MODULES.length})`}>
@@ -671,16 +752,6 @@ export function ReportDetailPage() {
 }
 
 // ── Audit trail ──────────────────────────────────────────────────
-function downloadCsv(name: string, rows: (string | null)[][]) {
-  const cell = (v: string | null) => `"${(v ?? "").replace(/"/g, '""')}"`;
-  const blob = new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
 export function AuditPage() {
   const role = useRole();
   const own = role === "supervisor";
@@ -699,44 +770,6 @@ export function AuditPage() {
             <tr key={n}><td className="small">{when(a.at)}</td><td className="small">{a.actor}</td><td className="strong small">{a.action}</td><td className="small">{a.entity}</td><td className="small muted">{a.reason ?? "—"}</td></tr>
           ))}</tbody>
         </table>
-      </div>
-    </div>
-  );
-}
-
-// ── Settings (Admin) ─────────────────────────────────────────────
-export function SettingsPage() {
-  const rows: [string, ReactNode][] = [
-    ["Task due time", CONFIG_DEFAULTS.taskDueTime], ["Scheduling horizon", `${CONFIG_DEFAULTS.schedulingHorizonDays} days`],
-    ["Photos per task", `${CONFIG_DEFAULTS.photosPerTask} (${CONFIG_DEFAULTS.photosPerBeforeAfterTask} for before / after)`],
-    ["Geofence", `Off (${CONFIG_DEFAULTS.geofenceRadiusM} m when on; flags, never blocks)`], ["Placard override", "Rest of the day"],
-    ["Voice-note transcription", "On · Kannada and English, with English translation"], ["CDD support period", `${CONFIG_DEFAULTS.cddSupportPeriodMonths} months`],
-    ["Sludge trigger depth", `${CONFIG_DEFAULTS.sludgeTriggerCm} cm`], ["Residual sludge", `${CONFIG_DEFAULTS.residualSludgeTargetCm} cm (band ${CONFIG_DEFAULTS.residualSludgeBandLowCm}–${CONFIG_DEFAULTS.residualSludgeBandHighCm} cm)`],
-    ["Filter pressure limit", `${CONFIG_DEFAULTS.filterPressureDiffLimitKgCm2} kg/cm²`], ["Unusual-flow follow-up", `${CONFIG_DEFAULTS.unusualFlowFollowUpDays} days`],
-    ["Under / overloaded", `< ${CONFIG_DEFAULTS.underloadedPct}% for ${CONFIG_DEFAULTS.underloadedDays} d / > ${CONFIG_DEFAULTS.overloadedPct}% for ${CONFIG_DEFAULTS.overloadedDays} d`],
-    ["No-sync alert", `${CONFIG_DEFAULTS.noSyncAlertDays} days`], ["Long-task lead reminder", `${CONFIG_DEFAULTS.longTaskLeadReminderDays} days`], ["Escalation working days", "Sundays excluded"],
-  ];
-  return (
-    <div className="stack">
-      <PageHead title="Settings" intro="Global defaults (editable per system), WhatsApp templates and languages. Every change is written to the audit log." />
-      <div className="cols">
-        <Section title="Global defaults">
-          <Card><dl className="kv">{rows.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl></Card>
-        </Section>
-        <div className="stack">
-          <Section title="WhatsApp templates">
-            <div className="table-wrap"><table className="table">
-              <thead><tr><th>Purpose</th><th>Lang</th><th>Meta template</th><th /></tr></thead>
-              <tbody>{WHATSAPP_TEMPLATES.map((t) => (
-                <tr key={t.purpose + t.language}><td className="small">{t.purpose}</td><td className="small">{t.language}</td><td className="small"><code>{t.name}</code></td>
-                  <td>{t.active ? <Button size="sm" variant="ghost">Send test</Button> : <Badge tone="warning">Awaiting approval</Badge>}</td></tr>
-              ))}</tbody>
-            </table></div>
-          </Section>
-          <Section title="Languages">
-            <Card><div className="row wrap"><Badge tone="success">English</Badge><Badge tone="warning">ಕನ್ನಡ · strings pending</Badge><Button size="sm" variant="ghost" icon="plus">Add language</Button></div></Card>
-          </Section>
-        </div>
       </div>
     </div>
   );

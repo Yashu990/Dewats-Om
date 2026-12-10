@@ -14,6 +14,10 @@
   --color-success: #16a34a;
   --color-warning: #d97706;
   --color-error: #dc2626;
+  /* Semantic colours as small text on tinted badges and cards: darkened toward text colour for 4.5:1 (WCAG AA). */
+  --color-success-text: color-mix(in srgb, var(--color-success) 62%, var(--color-text));
+  --color-warning-text: color-mix(in srgb, var(--color-warning) 62%, var(--color-text));
+  --color-error-text: color-mix(in srgb, var(--color-error) 78%, var(--color-text));
   /* Text on filled buttons: DESIGN.md says white, but also "no pure white", so use the warm white. */
   --color-on-fill: #fafaf9;
   --color-primary-tint: rgba(194, 65, 12, 0.08);

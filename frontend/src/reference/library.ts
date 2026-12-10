@@ -16,7 +16,10 @@ export interface ReferencePicture {
   usedIn: string[];
 }
 
-export const referenceUrl = (key: string) => `/reference/${key}.jpg`;
+/** Pictures the CDD Admin added or replaced (demo: data URLs kept on this device). */
+const uploaded = new Map<string, string>();
+export const setPictureUrl = (key: string, url: string) => { uploaded.set(key, url); };
+export const referenceUrl = (key: string) => uploaded.get(key) ?? `/reference/${key}.jpg`;
 
 export const REFERENCE_PICTURES: ReferencePicture[] = [
   {

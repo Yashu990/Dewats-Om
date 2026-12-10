@@ -19,8 +19,10 @@ export function PageHead({ overline, title, intro, actions }: { overline?: strin
   );
 }
 
-export function StatTile({ label, value, hint, tone, to, icon }: {
+export function StatTile({ label, value, hint, tone, to, href, icon }: {
   label: string; value: ReactNode; hint?: string; tone?: "error" | "warning" | "success"; to?: string; icon?: IconName;
+  /** In-page anchor (e.g. "#problems"); `to` is for other pages. */
+  href?: string;
 }) {
   const body = (
     <>
@@ -29,6 +31,7 @@ export function StatTile({ label, value, hint, tone, to, icon }: {
       {hint && <div className="caption">{hint}</div>}
     </>
   );
+  if (href) return <a href={href} className="stat card card--interactive">{body}</a>;
   return to ? <Link to={to} className="stat card card--interactive">{body}</Link> : <div className="stat card">{body}</div>;
 }
 

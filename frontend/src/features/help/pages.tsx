@@ -4,6 +4,9 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { Badge, Button, Card, Chip, EmptyState, Icon } from "../../ui";
 import { MODULES, REFERENCE_PICTURES, referenceUrl, type ReferencePicture } from "../../reference/library";
+import { useSession } from "../auth/session";
+import { useAdmin } from "../../demo/admin";
+import { AddPictureForm, ReplacePicture } from "../staff/admin";
 import "./help.css";
 
 const KIND_TONE = { howto: "neutral", healthy: "success", guide: "accent", safety: "warning" } as const;
@@ -28,6 +31,10 @@ function PictureCard({ p }: { p: ReferencePicture }) {
 export function PicturesPage() {
   const { t } = useTranslation();
   const [module, setModule] = useState<string | null>(null);
+  useAdmin();
+  const admin = useSession().user?.role === "cdd_admin";
+  const [adding, setAdding] = useState(false);
+  const [msg, setMsg] = useState("");
   const codes = MODULES.map((m) => m.code).filter((c) => REFERENCE_PICTURES.some((p) => p.modules.includes(c)));
   const shown = module ? REFERENCE_PICTURES.filter((p) => p.modules.includes(module)) : REFERENCE_PICTURES;
   return (
@@ -35,7 +42,10 @@ export function PicturesPage() {
       <div className="stack-sm">
         <h1>{t("pictures.title")}</h1>
         <p className="muted">{t("pictures.intro")}</p>
+        {admin && !adding && <div><Button icon="plus" onClick={() => { setAdding(true); setMsg(""); }}>Add picture</Button></div>}
       </div>
+      {adding && <AddPictureForm onDone={(m) => { setAdding(false); setMsg(m); }} />}
+      {msg && <div className="banner banner--ok" role="status">{msg}</div>}
       <div className="row wrap" role="group" aria-label="Filter by module">
         <Chip active={module === null} onClick={() => setModule(null)}>{t("pictures.all")}</Chip>
         {codes.map((c) => <Chip key={c} active={module === c} onClick={() => setModule(c)}>{c}</Chip>)}
@@ -49,6 +59,8 @@ export function PictureDetail() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { key = "" } = useParams();
+  useAdmin();
+  const admin = useSession().user?.role === "cdd_admin";
   const p = REFERENCE_PICTURES.find((x) => x.key === key);
   if (!p) return <EmptyState icon="picture" title="Not found" />;
   return (
@@ -61,6 +73,7 @@ export function PictureDetail() {
       <h1>{p.title}</h1>
       <p className="muted">{p.shows}</p>
       <figure className="pic-full"><img src={referenceUrl(p.key)} alt={p.title} /></figure>
+      {admin && <ReplacePicture pictureKey={p.key} title={p.title} />}
       <Card>
         <p className="overline">{t("pictures.usedIn")}</p>
         <ul className="pic-uses">{p.usedIn.map((u) => <li key={u}>{u}</li>)}</ul>
