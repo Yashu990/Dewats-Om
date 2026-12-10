@@ -2,7 +2,9 @@ import type React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { SetPin, SignIn, Unlock } from "../features/auth/AuthScreens";
 import { useSession } from "../features/auth/session";
-import { HomePage } from "../features/home/HomePage";
+import { HomePage } from "../features/portal/HomePage";
+import { PolicyPage } from "../features/portal/PolicyPage";
+import { PortalLayout } from "../features/portal/PortalLayout";
 import { TaskCataloguePage, TaskDetailPage } from "../features/catalogue/pages";
 import { HelpPage, ModuleDetail, ModulesPage, PictureDetail, PicturesPage } from "../features/help/pages";
 import { MePage } from "../features/operator/pages";
@@ -47,7 +49,8 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route path="/sign-in" element={<SignIn />} />
+        <Route path="/sign-in" element={<PortalLayout><SignIn /></PortalLayout>} />
+        <Route path="/policies/:slug" element={<PortalLayout><PolicyPage /></PortalLayout>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
@@ -60,6 +63,7 @@ export function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/about" element={<HomePage />} />
+        <Route path="/policies/:slug" element={<PortalLayout><PolicyPage /></PortalLayout>} />
         {operator ? (
           <Route element={<OperatorLayout />}>
             <Route path="/today" element={<TodayPage />} />

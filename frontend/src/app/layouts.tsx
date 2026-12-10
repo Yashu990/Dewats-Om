@@ -46,7 +46,7 @@ export function OperatorLayout() {
     <div className="op">
       <aside className="staff__side op__side">
         <div className="staff__brand">
-          <span className="staff__logo">{t("app.name")}</span>
+          <span className="staff__logo"><img src="/brand/dewats-om-mark-96.png" alt="" width={32} height={32} />{t("app.name")}</span>
           <span className="caption">{t("app.tagline")}</span>
         </div>
         <nav className="staff__nav" aria-label="Main">
@@ -64,7 +64,7 @@ export function OperatorLayout() {
         </div>
       </aside>
       <header className="op__bar">
-        <span className="op__brand">{t("app.name")}</span>
+        <span className="op__brand"><img src="/brand/dewats-om-mark-96.png" alt="" width={28} height={28} />{t("app.name")}</span>
         <OfflineBadge />
       </header>
       <main className={`op__main${wide ? " op__main--wide" : ""}`}>
@@ -99,7 +99,7 @@ export function StaffLayout() {
     <div className="staff">
       <aside className="staff__side">
         <div className="staff__brand">
-          <span className="staff__logo">{t("app.name")}</span>
+          <span className="staff__logo"><img src="/brand/dewats-om-mark-96.png" alt="" width={32} height={32} />{t("app.name")}</span>
           <span className="caption">{t("app.tagline")}</span>
         </div>
         <nav className="staff__nav" aria-label="Main">

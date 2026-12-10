@@ -1,0 +1,165 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, NavLink, useLocation } from "react-router";
+import { LANGUAGES, setLanguage } from "../../i18n";
+import { useSession } from "../auth/session";
+import { LAST_UPDATED, SITE } from "./site";
+import "./portal.css";
+
+/**
+ * Public website frame following GIGW 3.0 (Guidelines for Indian Government Websites):
+ * skip link, screen-reader access, text size, high contrast and language at the top; owner identity
+ * in the header; policies, help, contact, owner and last-updated date in the footer.
+ */
+
+type Size = "sm" | "md" | "lg";
+const SIZE_KEY = "portal.textSize";
+const CONTRAST_KEY = "portal.contrast";
+
+function A11yBar({ size, setSize, contrast, setContrast }: { size: Size; setSize: (s: Size) => void; contrast: boolean; setContrast: (c: boolean) => void }) {
+  const { i18n } = useTranslation();
+  return (
+    <div className="portal__bar">
+      <div className="portal__wrap portal__bar-in">
+        <div className="portal__bar-left">
+          <a href="#main" className="portal__skip">Skip to main content</a>
+          <Link to="/policies/screen-reader">Screen reader access</Link>
+        </div>
+        <div className="portal__bar-right">
+          <div className="portal__group" role="group" aria-label="Text size">
+            <button type="button" aria-pressed={size === "sm"} onClick={() => setSize("sm")}>A<sup>-</sup><span className="sr-only"> smaller text</span></button>
+            <button type="button" aria-pressed={size === "md"} onClick={() => setSize("md")}>A<span className="sr-only"> normal text</span></button>
+            <button type="button" aria-pressed={size === "lg"} onClick={() => setSize("lg")}>A<sup>+</sup><span className="sr-only"> larger text</span></button>
+          </div>
+          <button type="button" className="portal__toggle" aria-pressed={contrast} onClick={() => setContrast(!contrast)}>
+            {contrast ? "Normal contrast" : "High contrast"}
+          </button>
+          <div className="portal__group" role="group" aria-label="Language">
+            {LANGUAGES.map((l) => (
+              <button key={l.code} type="button" lang={l.code} aria-pressed={i18n.language === l.code} onClick={() => setLanguage(l.code)}>{l.label}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Official logos appear only once supplied with permission; until then nothing is shown. */
+function Logo({ src, label }: { src: string | null; label: string }) {
+  return src ? <img className="portal__logo" src={src} alt={label} /> : null;
+}
+
+const NAV: { to: string; label: string }[] = [
+  { to: "/", label: "Home" },
+  { to: "/#about", label: "About" },
+  { to: "/#how", label: "How it works" },
+  { to: "/#modules", label: "Modules and tasks" },
+  { to: "/#pictures", label: "Reference pictures" },
+  { to: "/#faq", label: "FAQ" },
+  { to: "/policies/contact", label: "Contact us" },
+];
+
+export function PortalLayout({ children }: { children: ReactNode }) {
+  const { i18n } = useTranslation();
+  const { status } = useSession();
+  const { pathname, hash } = useLocation();
+  const [size, setSizeState] = useState<Size>(() => (localStorage.getItem(SIZE_KEY) as Size | null) ?? "md");
+  const [contrast, setContrastState] = useState(() => localStorage.getItem(CONTRAST_KEY) === "1");
+  const setSize = (s: Size) => { localStorage.setItem(SIZE_KEY, s); setSizeState(s); };
+  const setContrast = (c: boolean) => { localStorage.setItem(CONTRAST_KEY, c ? "1" : "0"); setContrastState(c); };
+  const signedIn = status === "unlocked";
+
+  // In-page links (/#about) scroll to their section, also when arriving from another page.
+  useEffect(() => {
+    if (!hash) { window.scrollTo(0, 0); return; }
+    document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [pathname, hash]);
+
+  return (
+    <div className={`portal portal--${size}${contrast ? " portal--contrast" : ""}`}>
+      <A11yBar size={size} setSize={setSize} contrast={contrast} setContrast={setContrast} />
+      <header className="portal__head">
+        <div className="portal__wrap portal__head-in">
+          <Logo src={SITE.emblemSrc} label="State emblem" />
+          <Link to="/" className="portal__brand" aria-label="DEWATS O&M Monitoring, home">
+            <picture>
+              <source srcSet="/brand/dewats-om-logo.webp" type="image/webp" />
+              <img src="/brand/dewats-om-logo.png" alt="DEWATS O&M — Operation and Maintenance" width={186} height={88} />
+            </picture>
+          </Link>
+          <div className="portal__title">
+            {SITE.department && <span className="portal__dept">{SITE.department}</span>}
+            <span className="portal__name">DEWATS O&amp;M Monitoring</span>
+            <span className="portal__tag">Operation and maintenance monitoring of decentralised wastewater (DEWATS) and greywater treatment systems</span>
+          </div>
+          <Logo src={SITE.logoSrc} label="Department logo" />
+        </div>
+      </header>
+      <nav className="portal__nav" aria-label="Main">
+        <div className="portal__wrap portal__nav-in">
+          <ul>
+            {NAV.map((n) => (
+              <li key={n.to}>
+                {n.to.includes("#")
+                  ? <Link to={n.to}>{n.label}</Link>
+                  : <NavLink to={n.to} end className={({ isActive }) => (isActive && !hash ? "portal__nav--on" : undefined)}>{n.label}</NavLink>}
+              </li>
+            ))}
+          </ul>
+          {pathname !== "/sign-in" && <Link to={signedIn ? "/" : "/sign-in"} className="btn btn--secondary btn--sm">{signedIn ? "Open the app" : "Sign in"}</Link>}
+        </div>
+      </nav>
+      {i18n.language === "kn" && (
+        <div className="portal__notice" role="status" lang="en">
+          <div className="portal__wrap">Kannada text for these pages is being prepared with the content freeze. English is shown until then.</div>
+        </div>
+      )}
+      <div id="main" tabIndex={-1} className="portal__main">{children}</div>
+      <footer className="portal__foot">
+        <div className="portal__wrap portal__foot-cols">
+          <div>
+            <h2>Website policies</h2>
+            <ul>
+              <li><Link to="/policies/copyright">Copyright policy</Link></li>
+              <li><Link to="/policies/hyperlinking">Hyperlinking policy</Link></li>
+              <li><Link to="/policies/privacy">Privacy policy</Link></li>
+              <li><Link to="/policies/terms">Terms and conditions</Link></li>
+              <li><Link to="/policies/accessibility">Accessibility statement</Link></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Help</h2>
+            <ul>
+              <li><Link to="/policies/help">Help</Link></li>
+              <li><Link to="/policies/screen-reader">Screen reader access</Link></li>
+              <li><Link to="/policies/sitemap">Sitemap</Link></li>
+              <li><Link to="/policies/contact">Contact us</Link></li>
+              <li><Link to="/policies/feedback">Feedback</Link></li>
+            </ul>
+          </div>
+          <div>
+            <h2>For programme staff</h2>
+            <ul>
+              <li><Link to={signedIn ? "/" : "/sign-in"}>{signedIn ? "Open the app" : "Sign in"}</Link></li>
+              <li>Forgot your PIN? Sign in again with your phone number.</li>
+              <li>No account? Ask your CDD Admin.</li>
+            </ul>
+          </div>
+        </div>
+        <div className="portal__wrap portal__foot-base">
+          <p>
+            {SITE.department && <>Content owned by {SITE.department}. </>}
+            {SITE.programmeBy && <>Programme run by {SITE.programmeBy}. </>}
+            {SITE.developedBy && <>Developed by {SITE.developedBy}. </>}
+            Hosted on {SITE.hostedOn}.
+          </p>
+          <p>
+            Last updated: <time dateTime={LAST_UPDATED}>{new Date(`${LAST_UPDATED}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</time>
+            {" "}· Works on current Chrome, Edge, Firefox and Safari, and on Android and iOS phones.
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

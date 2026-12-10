@@ -11,7 +11,7 @@ function Shell({ title, icon, children, home }: { title: string; icon: "phone" |
     <main className="auth">
       <div className="auth__card card">
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <p className="overline">{t("app.name")}</p>
+          <img src="/brand/dewats-om-logo.png" alt={`${t("app.name")} — Operation and Maintenance`} className="auth__logo" />
           {home && <a href="/" className="small">What is this app?</a>}
         </div>
         <div className="row">

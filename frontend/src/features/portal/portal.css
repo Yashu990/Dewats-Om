@@ -1,0 +1,141 @@
+/* Public website (GIGW 3.0 layout) on Ember Studio tokens. Plain and formal: no hero art, no marketing. */
+.portal { min-height: 100%; display: flex; flex-direction: column; background: var(--color-bg); color: var(--color-text); }
+.portal--sm { zoom: 0.9; }
+.portal--lg { zoom: 1.15; }
+.portal__wrap { width: 100%; max-width: var(--container-max); margin: 0 auto; padding: 0 var(--space-6); }
+
+/* High contrast: warm dark palette, amber links (WCAG AA on dark). */
+.portal--contrast {
+  --color-bg: #1c1917; --color-surface: #292524; --color-surface-raised: #44403c;
+  --color-text: #fafaf9; --color-text-secondary: #e7e5e4; --color-neutral: #d6d3d1; --color-border: #a8a29e;
+  --color-primary: #f59e0b; --color-primary-hover: #fbbf24; --color-on-fill: #1c1917; --color-primary-tint: rgba(245, 158, 11, 0.16);
+}
+.portal--contrast a:not(.btn) { text-decoration: underline; }
+.portal--contrast img { filter: none; }
+
+/* Accessibility strip */
+.portal__bar { background: #1c1917; color: #e7e5e4; font-size: var(--text-small); }
+.portal--contrast .portal__bar { background: #0c0a09; border-bottom: 1px solid var(--color-border); }
+.portal__bar-in { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-height: 36px; }
+.portal__bar a { color: #e7e5e4; }
+.portal__bar a:hover { color: #fafaf9; }
+.portal__bar-left, .portal__bar-right { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.portal__skip { position: absolute; left: -9999px; }
+.portal__skip:focus { position: static; outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.portal__group { display: inline-flex; border: 1px solid #57534e; border-radius: var(--radius-sm); overflow: hidden; }
+.portal__group button, .portal__toggle {
+  background: transparent; color: #e7e5e4; border: none; font: inherit; padding: 2px var(--space-2); min-height: 28px; cursor: pointer;
+}
+.portal__group button + button { border-left: 1px solid #57534e; }
+.portal__group button[aria-pressed="true"] { background: #e7e5e4; color: #1c1917; }
+.portal__toggle { border: 1px solid #57534e; border-radius: var(--radius-sm); }
+.portal__toggle[aria-pressed="true"] { background: #e7e5e4; color: #1c1917; }
+.portal__bar button:focus-visible, .portal__bar a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+
+/* Header: emblem · title · department logo */
+.portal__head { background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+.portal__head-in { display: flex; align-items: center; gap: var(--space-4); padding-top: var(--space-4); padding-bottom: var(--space-4); }
+.portal__brand { flex-shrink: 0; display: inline-flex; border-right: 1px solid var(--color-border); padding-right: var(--space-4); }
+.portal__brand img { height: 88px; width: auto; display: block; }
+.portal--contrast .portal__brand img { background: #fafaf9; border-radius: var(--radius-md); padding: 2px; }
+.portal__title { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.portal__dept { font-size: var(--text-small); color: var(--color-text-secondary); font-weight: var(--weight-semibold); }
+.portal__name { font-family: var(--font-display); font-weight: 700; font-size: var(--text-section); letter-spacing: -0.02em; color: var(--color-text); line-height: 1.15; }
+
+.portal__tag { font-size: var(--text-small); color: var(--color-text-secondary); }
+.portal__logo { width: 72px; height: 72px; flex-shrink: 0; object-fit: contain; }
+.portal__logo--empty {
+  display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-1);
+  border: 1px dashed var(--color-border); border-radius: var(--radius-md); font-size: 10px; line-height: 1.2; color: var(--color-neutral);
+}
+
+/* Main menu */
+.portal__nav { background: var(--color-surface); border-bottom: 1px solid var(--color-border); position: sticky; top: 0; z-index: 10; }
+.portal__nav-in { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.portal__nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; }
+.portal__nav li a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-3);
+  color: var(--color-text); font-weight: var(--weight-semibold); font-size: var(--text-small); border-bottom: 2px solid transparent;
+}
+.portal__nav li a:hover { background: var(--color-surface-raised); color: var(--color-text); }
+.portal__nav li a.portal__nav--on { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+.portal__notice { background: var(--color-surface-raised); font-size: var(--text-small); padding: var(--space-2) 0; }
+
+.portal__main { flex: 1; outline: none; }
+.portal__main .auth { min-height: 0; padding: var(--space-12) var(--space-4); }
+
+/* Footer */
+.portal__foot { background: var(--color-surface); border-top: 1px solid var(--color-border); margin-top: var(--space-12); font-size: var(--text-small); }
+.portal__foot-cols { display: grid; gap: var(--space-6); grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); padding-top: var(--space-8); padding-bottom: var(--space-6); }
+.portal__foot h2 { font-family: var(--font-body); font-size: var(--text-small); font-weight: var(--weight-semibold); text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-secondary); margin: 0 0 var(--space-3); }
+.portal__foot ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); color: var(--color-text-secondary); }
+.portal__foot-base { border-top: 1px solid var(--color-border); padding-top: var(--space-4); padding-bottom: var(--space-6); color: var(--color-text-secondary); }
+.portal__foot-base p { margin: 0 0 var(--space-1); }
+
+/* ── Home ───────────────────────────────────────────── */
+.gov-intro { padding: var(--space-8) 0; border-bottom: 1px solid var(--color-border); }
+.gov-intro__in { display: grid; gap: var(--space-8); grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .gov-intro__in { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); } }
+.gov-intro h1 { font-size: 36px; line-height: 1.2; margin: 0 0 var(--space-4); }
+@media (max-width: 767px) { .gov-intro h1 { font-size: var(--text-section); } }
+.gov-intro__lead { font-size: 18px; line-height: 1.5; color: var(--color-text-secondary); margin: 0 0 var(--space-4); }
+.gov-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.gov-facts li { display: flex; gap: var(--space-2); align-items: baseline; }
+.gov-facts strong { font-family: var(--font-display); font-size: var(--text-subhead); }
+.gov-side { display: flex; flex-direction: column; gap: var(--space-4); }
+.gov-panel { display: flex; flex-direction: column; gap: var(--space-3); }
+.gov-panel h2 { font-size: var(--text-subhead); margin: 0; }
+
+.gov-links { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); padding-top: var(--space-6); padding-bottom: var(--space-6); }
+.gov-link {
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  background: var(--color-surface); color: var(--color-text); font-weight: var(--weight-semibold); transition: box-shadow 150ms, transform 150ms;
+}
+.gov-link:hover { color: var(--color-text); box-shadow: var(--shadow-card-hover); transform: translateY(-2px); }
+.gov-link svg { color: var(--color-primary); }
+
+.gov-section { padding: var(--space-8) 0; border-top: 1px solid var(--color-border); scroll-margin-top: 56px; }
+.gov-section > .portal__wrap > h2 { font-size: var(--text-section); margin: 0 0 var(--space-2); }
+.gov-section__intro { color: var(--color-text-secondary); max-width: 760px; margin: 0 0 var(--space-6); }
+.gov-two { display: grid; gap: var(--space-6); grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .gov-two { grid-template-columns: 1fr 1fr; } }
+.gov-steps { margin: 0; padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+.gov-steps li::marker { font-weight: var(--weight-semibold); color: var(--color-text-secondary); }
+.gov-steps strong { display: block; }
+.gov-table { width: 100%; border-collapse: collapse; font-size: var(--text-small); background: var(--color-surface); border: 1px solid var(--color-border); }
+.gov-table th, .gov-table td { text-align: left; vertical-align: top; padding: var(--space-3); border-bottom: 1px solid var(--color-border); }
+.gov-table th { background: var(--color-surface-raised); font-weight: var(--weight-semibold); }
+.gov-table-wrap { overflow-x: auto; }
+
+.gov-faq { display: flex; flex-direction: column; gap: var(--space-2); max-width: 860px; }
+.gov-faq details { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
+.gov-faq summary { cursor: pointer; padding: var(--space-3) var(--space-4); font-weight: var(--weight-semibold); }
+.gov-faq p { margin: 0; padding: 0 var(--space-4) var(--space-4); color: var(--color-text-secondary); }
+
+/* Policy pages */
+.policy { padding: var(--space-8) 0; }
+.policy__crumbs { font-size: var(--text-small); color: var(--color-text-secondary); margin-bottom: var(--space-3); }
+.policy__crumbs a { color: var(--color-text-secondary); }
+.policy article { max-width: 820px; display: flex; flex-direction: column; gap: var(--space-3); }
+.policy article h1 { font-size: var(--text-section); margin: 0 0 var(--space-2); }
+.policy article h2 { font-size: var(--text-subhead); margin: var(--space-4) 0 0; }
+.policy article p, .policy article li { line-height: 1.6; }
+.tbc { background: var(--color-primary-tint); padding: 0 var(--space-1); border-radius: var(--radius-sm); }
+
+/* Accessibility (WCAG 2.1 AA) */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* Small grey text: use the darker secondary colour so it meets 4.5:1 on cards. */
+.portal .caption, .portal .overline { color: var(--color-text-secondary); }
+/* Links inside running text are underlined, not told apart by colour alone. */
+.portal__main p a, .portal__main li a, .portal__main .caption a, .portal__main td a { text-decoration: underline; }
+.portal th { color: var(--color-text-secondary); }
+.portal--contrast th { color: var(--color-text); }
+
+/* Phone: logo and short title only; the empty logo slots and the long tagline are hidden. */
+@media (max-width: 767px) {
+  .portal__head .portal__brand { border-right: none; padding-right: 0; }
+  .portal__head .portal__brand img { height: 52px; }
+  .portal__head .portal__tag, .portal__head .portal__logo { display: none; }
+  .portal__head .portal__name { font-size: var(--text-subhead); }
+  .portal__wrap { padding: 0 var(--space-4); }
+}
