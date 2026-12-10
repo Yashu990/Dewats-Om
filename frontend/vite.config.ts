@@ -27,7 +27,7 @@ export default defineConfig({
       },
       workbox: {
         // App shell, self-hosted fonts and all reference pictures are precached: everything opens offline.
-        globPatterns: ["**/*.{js,css,html,woff2,png,jpg,svg}"],
+        globPatterns: ["**/*.{js,css,html,woff2,png,jpg,svg,webp}"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: "/index.html",
       },

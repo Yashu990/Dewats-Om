@@ -91,7 +91,9 @@ export function FeatureCarousel({ items }: { items: Feature[] }) {
                 aria-label={`${i + 1} of ${n}`} aria-hidden={i !== active}
                 style={{ width: cardW, height: cardH, transform: `rotateY(${i * angle}deg) translateZ(${radius}px)`, opacity: d === 0 ? 1 : d === 1 ? 0.75 : d === 2 ? 0.4 : 0.12 }}
                 onClick={() => i !== active && go(i)}>
-                <img src={`/home/${it.src}.webp`} alt={`${it.title}: ${it.text}`} width={it.w} height={it.h} draggable={false} decoding="async" />
+                <img src={`/home/${it.src}-640.webp`} srcSet={`/home/${it.src}-640.webp 640w, /home/${it.src}.webp ${it.w}w`} sizes={`${cardW}px`}
+                  alt={`${it.title}: ${it.text}`} width={it.w} height={it.h} draggable={false}
+                  loading="eager" fetchPriority={d <= 1 ? "high" : "low"} />
               </figure>
             );
           })}

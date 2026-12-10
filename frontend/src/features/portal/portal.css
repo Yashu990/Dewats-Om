@@ -13,24 +13,35 @@
 .portal--contrast a:not(.btn) { text-decoration: underline; }
 .portal--contrast img { filter: none; }
 
-/* Accessibility strip */
-.portal__bar { background: #1c1917; color: #e7e5e4; font-size: var(--text-small); }
-.portal--contrast .portal__bar { background: #0c0a09; border-bottom: 1px solid var(--color-border); }
-.portal__bar-in { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; min-height: 36px; }
-.portal__bar a { color: #e7e5e4; }
-.portal__bar a:hover { color: #fafaf9; }
-.portal__bar-left, .portal__bar-right { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
-.portal__skip { position: absolute; left: -9999px; }
-.portal__skip:focus { position: static; outline: 2px solid var(--color-accent); outline-offset: 2px; }
-.portal__group { display: inline-flex; border: 1px solid #57534e; border-radius: var(--radius-sm); overflow: hidden; }
-.portal__group button, .portal__toggle {
-  background: transparent; color: #e7e5e4; border: none; font: inherit; padding: 2px var(--space-2); min-height: 28px; cursor: pointer;
+/* Skip link: first thing on the page, shown only when focused (GIGW). */
+.portal__skip { position: absolute; left: -9999px; top: 8px; z-index: 50; }
+.portal__skip:focus { left: 16px; background: var(--color-bg); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); outline: 2px solid var(--color-primary); }
+
+/* Accessibility dropdown in the header */
+.a11y { position: relative; flex-shrink: 0; }
+.a11y__btn {
+  display: inline-flex; align-items: center; gap: var(--space-2); height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-md);
+  border: 1px solid var(--color-border); background: transparent; color: var(--color-text); font: inherit; font-size: var(--text-small);
+  font-weight: var(--weight-semibold); cursor: pointer;
 }
-.portal__group button + button { border-left: 1px solid #57534e; }
-.portal__group button[aria-pressed="true"] { background: #e7e5e4; color: #1c1917; }
-.portal__toggle { border: 1px solid #57534e; border-radius: var(--radius-sm); }
-.portal__toggle[aria-pressed="true"] { background: #e7e5e4; color: #1c1917; }
-.portal__bar button:focus-visible, .portal__bar a:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.a11y__btn:hover, .a11y__btn[aria-expanded="true"] { background: var(--color-surface-raised); }
+.a11y__panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; width: 280px; padding: var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-3);
+  background: var(--color-bg); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
+  box-shadow: 0 24px 48px rgba(28, 25, 23, 0.12); font-size: var(--text-small);
+}
+.a11y__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--color-text-secondary); }
+.a11y__link { padding-top: var(--space-3); border-top: 1px solid var(--color-border); font-weight: var(--weight-semibold); }
+.portal__group { display: inline-flex; border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
+.portal__group button, .portal__toggle {
+  background: transparent; color: var(--color-text); border: none; font: inherit; padding: 0 var(--space-3); min-height: 32px; cursor: pointer;
+}
+.portal__group button:hover, .portal__toggle:hover { background: var(--color-surface-raised); }
+.portal__group button + button { border-left: 1px solid var(--color-border); }
+.portal__group button[aria-pressed="true"], .portal__toggle[aria-pressed="true"] { background: var(--color-primary); color: var(--color-on-fill, #fafaf9); }
+.portal__toggle { border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.a11y button:focus-visible, .a11y a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 
 /* Header: one sticky row — logo · menu · sign in. Below 1100px the menu folds into a Menu button. */
 .portal__head {
@@ -163,8 +174,9 @@
 /* Phone */
 @media (max-width: 767px) {
   .portal__wrap { padding: 0 var(--space-4); }
-  .portal__bar-in { gap: var(--space-2); padding-top: var(--space-1); padding-bottom: var(--space-1); }
-  .portal__bar-right { gap: var(--space-2); }
+  /* Phones: the accessibility button shows its icon only. */
+  .a11y__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .a11y__btn { width: 40px; height: 40px; justify-content: center; padding: 0; }
   .portal__head-in { min-height: 64px; gap: var(--space-2); }
   .portal__head .portal__brand img { height: 44px; }
   .portal__head .portal__dept, .portal__head .portal__logo { display: none; }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, useLocation } from "react-router";
 import { LANGUAGES, setLanguage } from "../../i18n";
@@ -16,31 +16,55 @@ type Size = "sm" | "md" | "lg";
 const SIZE_KEY = "portal.textSize";
 const CONTRAST_KEY = "portal.contrast";
 
-function A11yBar({ size, setSize, contrast, setContrast }: { size: Size; setSize: (s: Size) => void; contrast: boolean; setContrast: (c: boolean) => void }) {
+/** Accessibility menu (GIGW): text size, contrast, language and screen reader access, opened from the header. */
+function A11yMenu({ size, setSize, contrast, setContrast }: { size: Size; setSize: (s: Size) => void; contrast: boolean; setContrast: (c: boolean) => void }) {
   const { i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); btn.current?.focus(); } };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
   return (
-    <div className="portal__bar">
-      <div className="portal__wrap portal__bar-in">
-        <div className="portal__bar-left">
-          <a href="#main" className="portal__skip">Skip to main content</a>
-          <Link to="/policies/screen-reader">Screen reader access</Link>
-        </div>
-        <div className="portal__bar-right">
-          <div className="portal__group" role="group" aria-label="Text size">
-            <button type="button" aria-pressed={size === "sm"} onClick={() => setSize("sm")}>A<sup>-</sup><span className="sr-only"> smaller text</span></button>
-            <button type="button" aria-pressed={size === "md"} onClick={() => setSize("md")}>A<span className="sr-only"> normal text</span></button>
-            <button type="button" aria-pressed={size === "lg"} onClick={() => setSize("lg")}>A<sup>+</sup><span className="sr-only"> larger text</span></button>
+    <div className="a11y" ref={box}>
+      <button ref={btn} type="button" className="a11y__btn" aria-expanded={open} aria-controls="a11y-panel" onClick={() => setOpen(!open)}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="4.5" r="1.6" /><path d="M5 8.5l7 1.5 7-1.5M12 10v4.5m0 0l-3 6m3-6l3 6" />
+        </svg>
+        <span className="a11y__label">Accessibility</span>
+      </button>
+      {open && (
+        <div id="a11y-panel" className="a11y__panel">
+          <div className="a11y__row">
+            <span>Text size</span>
+            <div className="portal__group" role="group" aria-label="Text size">
+              <button type="button" aria-pressed={size === "sm"} onClick={() => setSize("sm")}>A<sup>-</sup><span className="sr-only"> smaller text</span></button>
+              <button type="button" aria-pressed={size === "md"} onClick={() => setSize("md")}>A<span className="sr-only"> normal text</span></button>
+              <button type="button" aria-pressed={size === "lg"} onClick={() => setSize("lg")}>A<sup>+</sup><span className="sr-only"> larger text</span></button>
+            </div>
           </div>
-          <button type="button" className="portal__toggle" aria-pressed={contrast} onClick={() => setContrast(!contrast)}>
-            {contrast ? "Normal contrast" : "High contrast"}
-          </button>
-          <div className="portal__group" role="group" aria-label="Language">
-            {LANGUAGES.map((l) => (
-              <button key={l.code} type="button" lang={l.code} aria-pressed={i18n.language === l.code} onClick={() => setLanguage(l.code)}>{l.label}</button>
-            ))}
+          <div className="a11y__row">
+            <span>Contrast</span>
+            <button type="button" className="portal__toggle" aria-pressed={contrast} onClick={() => setContrast(!contrast)}>
+              {contrast ? "Normal contrast" : "High contrast"}
+            </button>
           </div>
+          <div className="a11y__row">
+            <span>Language</span>
+            <div className="portal__group" role="group" aria-label="Language">
+              {LANGUAGES.map((l) => (
+                <button key={l.code} type="button" lang={l.code} aria-pressed={i18n.language === l.code} onClick={() => setLanguage(l.code)}>{l.label}</button>
+              ))}
+            </div>
+          </div>
+          <Link to="/policies/screen-reader" className="a11y__link">Screen reader access</Link>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -79,15 +103,12 @@ export function PortalLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className={`portal portal--${size}${contrast ? " portal--contrast" : ""}`}>
-      <A11yBar size={size} setSize={setSize} contrast={contrast} setContrast={setContrast} />
+      <a href="#main" className="portal__skip">Skip to main content</a>
       <header className="portal__head">
         <div className="portal__wrap portal__head-in">
           <Logo src={SITE.emblemSrc} label="State emblem" />
           <Link to="/" className="portal__brand" aria-label="DEWATS O&M Monitoring, home">
-            <picture>
-              <source srcSet="/brand/dewats-om-logo.webp" type="image/webp" />
-              <img src="/brand/dewats-om-logo.png" alt="" width={139} height={56} />
-            </picture>
+            <img src="/brand/dewats-om-logo.png" alt="" width={139} height={56} fetchPriority="high" />
             <span className="sr-only">DEWATS O&amp;M Monitoring</span>
           </Link>
           {SITE.department && <span className="portal__dept">{SITE.department}</span>}
@@ -107,6 +128,7 @@ export function PortalLayout({ children }: { children: ReactNode }) {
             </ul>
           </nav>
           {pathname !== "/sign-in" && <Link to={signedIn ? "/" : "/sign-in"} className="btn btn--primary btn--sm portal__signin">{signedIn ? "Open the app" : "Staff login"}</Link>}
+          <A11yMenu size={size} setSize={setSize} contrast={contrast} setContrast={setContrast} />
         </div>
       </header>
       {i18n.language === "kn" && (
